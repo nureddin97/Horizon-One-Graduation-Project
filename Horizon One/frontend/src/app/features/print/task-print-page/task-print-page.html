@@ -1,0 +1,104 @@
+<div class="record-print-page">
+  <div class="loading-box" *ngIf="isLoading">Loading task summary...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError && task as currentTask">
+    <div class="record-print-controls">
+      <a class="record-back-link" routerLink="/tasks" [queryParams]="{ focus: currentTask.id }">
+        Back to tasks
+      </a>
+
+      <button class="export-btn" type="button" (click)="printRecord()">Print</button>
+    </div>
+
+    <header class="record-hero">
+      <div>
+        <span class="record-kicker">Task summary</span>
+        <h1>{{ currentTask.title }}</h1>
+        <p>{{ getConnectionSummary() }}</p>
+      </div>
+
+      <div class="record-generated">
+        <span>Prepared</span>
+        <strong>{{ generatedAtLabel }}</strong>
+      </div>
+    </header>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Task information</h2>
+          <p>The main assignment details for this task.</p>
+        </div>
+        <span class="record-badge">{{ currentTask.status }}</span>
+      </div>
+
+      <div class="record-summary-grid">
+        <article>
+          <span>Assigned to</span>
+          <strong>{{ getAssignedUserName(currentTask.assignedUserId) }}</strong>
+        </article>
+        <article>
+          <span>Assigned by</span>
+          <strong>{{ getAssignedUserName(currentTask.assignedByUserId) }}</strong>
+        </article>
+        <article>
+          <span>Priority</span>
+          <strong>{{ currentTask.priority }}</strong>
+        </article>
+        <article>
+          <span>Due date</span>
+          <strong>{{ formatDate(currentTask.dueDate) }}</strong>
+        </article>
+        <article>
+          <span>Order</span>
+          <strong>{{ getTaskOrderLabel() }}</strong>
+        </article>
+        <article>
+          <span>Production job</span>
+          <strong>{{ getTaskProductionJobLabel() }}</strong>
+        </article>
+      </div>
+
+      <div class="record-note">
+        <strong>Description:</strong>
+        {{ currentTask.description || 'No description provided.' }}
+      </div>
+    </section>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Connected work</h2>
+          <p>Order and production details linked to this task.</p>
+        </div>
+      </div>
+
+      <div class="record-summary-grid">
+        <article>
+          <span>Connection</span>
+          <strong>{{ getConnectionSummary() }}</strong>
+        </article>
+        <article>
+          <span>Order status</span>
+          <strong>{{ getOrderStatus() }}</strong>
+        </article>
+        <article>
+          <span>Production status</span>
+          <strong>{{ getProductionStatus() }}</strong>
+        </article>
+        <article>
+          <span>Production due date</span>
+          <strong>{{ formatDate(getProductionDueDate()) }}</strong>
+        </article>
+      </div>
+
+      <div class="record-note">
+        {{ getDueDateGuidance() }}
+      </div>
+    </section>
+  </ng-container>
+</div>

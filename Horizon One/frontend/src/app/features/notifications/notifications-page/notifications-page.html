@@ -1,0 +1,141 @@
+<div class="notifications-page">
+  <div class="page-header">
+    <div>
+      <h1>Notifications</h1>
+      <p>See updates about your tasks, orders, and production work.</p>
+    </div>
+
+    <div class="page-actions">
+      <button
+        class="mark-all-btn"
+        type="button"
+        [disabled]="unreadCount === 0 || isMarkingAllRead"
+        (click)="markAllAsRead()"
+      >
+        {{ isMarkingAllRead ? 'Updating...' : 'Mark all as read' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="summary-card">
+    <div>
+      <span class="summary-label">Unread</span>
+      <strong>{{ unreadCount }}</strong>
+    </div>
+
+    <div>
+      <span class="summary-label">Total</span>
+      <strong>{{ notifications.length }}</strong>
+    </div>
+  </div>
+
+  <div class="guide-panel" *ngIf="!isLoading && !loadError">
+    <div>
+      <h2>What appears here</h2>
+      <p>Notifications point you to work that changed, needs review, or is connected to your role.</p>
+    </div>
+    <div class="guide-actions">
+      <button type="button" [disabled]="unreadCount === 0 || isMarkingAllRead" (click)="markAllAsRead()">
+        Mark all as read
+      </button>
+    </div>
+  </div>
+
+  <div class="filters-card" *ngIf="!isLoading && !loadError">
+    <div class="filter-group">
+      <label for="readStatusFilter">Show</label>
+      <select id="readStatusFilter" [(ngModel)]="selectedReadStatus">
+        <option value="All">All notifications</option>
+        <option value="Unread">Unread only</option>
+        <option value="Read">Read only</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="periodFilter">Time</label>
+      <select id="periodFilter" [(ngModel)]="selectedPeriod">
+        <option value="All">All time</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="180">Last 6 months</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading notifications...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <div class="error-message" *ngIf="actionError">
+    {{ actionError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="notifications-list" *ngIf="filteredNotifications.length > 0; else noFilteredNotifications">
+      <article
+        class="notification-card"
+        *ngFor="let notification of filteredNotifications"
+        [class.unread]="!notification.isRead"
+      >
+        <div class="notification-main">
+          <div class="notification-heading">
+            <span class="read-dot" *ngIf="!notification.isRead"></span>
+            <h2>{{ notification.title }}</h2>
+          </div>
+
+          <p>{{ notification.message }}</p>
+
+          <div class="notification-meta">
+            <span>{{ getNotificationDate(notification) }}</span>
+            <button
+              class="related-link"
+              type="button"
+              *ngIf="getRelatedLabel(notification)"
+              [disabled]="!hasRelatedPage(notification)"
+              (click)="openRelatedItem(notification)"
+            >
+              {{ getRelatedLabel(notification) }}
+            </button>
+            <span>{{ notification.isRead ? 'Read' : 'Unread' }}</span>
+          </div>
+        </div>
+
+        <div class="notification-actions">
+          <button
+            class="mark-read-btn"
+            type="button"
+            *ngIf="!notification.isRead"
+            [disabled]="updatingNotificationId === notification.id"
+            (click)="markAsRead(notification)"
+          >
+            {{ updatingNotificationId === notification.id ? 'Updating...' : 'Mark as read' }}
+          </button>
+
+          <button
+            class="mark-read-btn secondary"
+            type="button"
+            *ngIf="notification.isRead"
+            [disabled]="updatingNotificationId === notification.id"
+            (click)="markAsUnread(notification)"
+          >
+            {{ updatingNotificationId === notification.id ? 'Updating...' : 'Mark as unread' }}
+          </button>
+        </div>
+      </article>
+    </div>
+
+    <ng-template #noFilteredNotifications>
+      <div class="empty-state notifications-empty">
+        <ng-container *ngIf="notifications.length === 0; else noFilterResults">
+          No notifications yet. Updates about your work will appear here.
+        </ng-container>
+
+        <ng-template #noFilterResults>
+          No results found. Try another filter.
+        </ng-template>
+      </div>
+    </ng-template>
+  </ng-container>
+</div>

@@ -1,0 +1,1381 @@
+<div class="orders-page">
+  <div class="page-header">
+    <div>
+      <h1>Orders</h1>
+      <p>Create customer orders, follow linked work, and confirm when fulfillment is ready.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredOrders.length === 0"
+        (click)="exportOrders()"
+      >
+        Export CSV
+      </button>
+
+      <button class="add-btn" *ngIf="canCreateOrders" [class.cancel-toggle]="showAddForm" (click)="toggleAddForm()">
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading orders...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Order workflow</h2>
+        <p>Orders move from production to ready shipment, delivery, payment, and final completion through workflow actions.</p>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="paymentOrder">
+      <div class="payment-modal" appScrollIntoViewOnOpen>
+        <h2>Record payment</h2>
+
+        <div class="payment-summary">
+          <strong>{{ paymentOrder.orderNumber }}</strong>
+          <span>{{ paymentOrder.customerName }}</span>
+          <span>{{ getOrderItemsSummary(paymentOrder) }}</span>
+          <span>Total: {{ formatMoney(paymentOrder.totalAmount, paymentOrder.currency) }}</span>
+          <span>Already paid: {{ formatMoney(getOrderPaidAmount(paymentOrder), paymentOrder.currency) }}</span>
+          <span>Remaining: {{ formatMoney(getOrderRemainingAmount(paymentOrder), paymentOrder.currency) }}</span>
+        </div>
+
+        <div class="form-grid payment-grid">
+          <label class="form-group">
+            <span>Payment amount</span>
+            <input type="number" min="0.01" step="0.01" [(ngModel)]="paymentAmount" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group">
+            <span>Currency</span>
+            <strong class="readonly-value">{{ paymentOrder.currency || companyBaseCurrency }}</strong>
+          </label>
+          <label class="form-group">
+            <span>Payment date</span>
+            <input type="date" [(ngModel)]="paymentDate" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group">
+            <span>Payment method</span>
+            <input type="text" [(ngModel)]="paymentMethod" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group full-width">
+            <span>Note</span>
+            <textarea rows="3" [(ngModel)]="paymentNote" [ngModelOptions]="{ standalone: true }"></textarea>
+          </label>
+        </div>
+
+        <div class="error-message" *ngIf="paymentError">{{ paymentError }}</div>
+
+        <div class="form-actions">
+          <button class="save-btn" type="button" [disabled]="paymentLoadingId === paymentOrder.id" (click)="recordPayment()">
+            {{ paymentLoadingId === paymentOrder.id ? 'Recording...' : 'Confirm payment' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="paymentLoadingId === paymentOrder.id" (click)="cancelPaymentModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="cancelPaymentOrder && cancelPaymentRecord">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Cancel payment</h2>
+        <div class="payment-summary">
+          <strong>{{ cancelPaymentRecord.recordNumber }}</strong>
+          <span>{{ cancelPaymentOrder.orderNumber }} - {{ cancelPaymentOrder.customerName }}</span>
+          <span>{{ formatMoney(cancelPaymentRecord.amount, cancelPaymentRecord.currency) }}</span>
+          <span>{{ cancelPaymentRecord.paymentMethod || 'No method' }}</span>
+        </div>
+        <div class="error-message" *ngIf="cancelPaymentError">{{ cancelPaymentError }}</div>
+        <div class="form-actions">
+          <button class="delete-btn" type="button" [disabled]="cancelPaymentLoadingId === cancelPaymentRecord.id" (click)="confirmCancelPayment()">
+            {{ cancelPaymentLoadingId === cancelPaymentRecord.id ? 'Cancelling...' : 'Cancel payment' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="cancelPaymentLoadingId === cancelPaymentRecord.id" (click)="closeCancelPaymentModal()">Keep payment</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="readyOrder">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Mark Ready to Ship</h2>
+        <div class="payment-summary">
+          <strong>{{ readyOrder.orderNumber }}</strong>
+          <span>{{ readyOrder.customerName }}</span>
+          <span>{{ getOrderItemsSummary(readyOrder) }}</span>
+          <span>This prepares the order for shipment and deducts/reserves stock from the selected fulfillment location.</span>
+        </div>
+        <div class="error-message" *ngIf="readyError">{{ readyError }}</div>
+        <div class="form-actions">
+          <button class="save-btn" type="button" [disabled]="readyLoadingId === readyOrder.id" (click)="confirmMarkReadyToShip()">
+            {{ readyLoadingId === readyOrder.id ? 'Marking...' : 'Confirm ready' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="readyLoadingId === readyOrder.id" (click)="closeReadyModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="completeOrderTarget">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Complete order</h2>
+        <div class="payment-summary">
+          <strong>{{ completeOrderTarget.orderNumber }}</strong>
+          <span>{{ completeOrderTarget.customerName }}</span>
+          <span>Payment: {{ getOrderPaymentStatus(completeOrderTarget) }}</span>
+          <span>Delivery: {{ getOrderDisplayStatus(completeOrderTarget) }}</span>
+          <span>Completing finalizes the paid and delivered order.</span>
+        </div>
+        <div class="error-message" *ngIf="completeError">{{ completeError }}</div>
+        <div class="form-actions">
+          <button class="save-btn" type="button" [disabled]="completeLoadingId === completeOrderTarget.id" (click)="confirmCompleteOrder()">
+            {{ completeLoadingId === completeOrderTarget.id ? 'Completing...' : 'Confirm complete' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="completeLoadingId === completeOrderTarget.id" (click)="closeCompleteModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="cancelOrderTarget">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Cancel order</h2>
+        <div class="payment-summary">
+          <strong>{{ cancelOrderTarget.orderNumber }}</strong>
+          <span>{{ cancelOrderTarget.customerName }}</span>
+          <span>Cancelling stops this order.</span>
+
+          <ng-container *ngIf="orderHasPreparedStockForCancel(cancelOrderTarget)">
+            <span class="modal-warning">Prepared stock will be reversed immediately.</span>
+            <ul class="modal-item-list">
+              <li *ngFor="let item of cancelOrderTarget.items">
+                {{ item.productName }}: {{ formatQuantity(item.quantity, item.productUnit) }}
+              </li>
+            </ul>
+          </ng-container>
+
+          <ng-container *ngIf="getProductionJobsToCancel(cancelOrderTarget).length > 0">
+            <span class="modal-warning">Linked production jobs will be cancelled.</span>
+            <ul class="modal-item-list">
+              <li *ngFor="let job of getProductionJobsToCancel(cancelOrderTarget)">
+                {{ job.jobNumber }}: {{ job.status }}
+              </li>
+            </ul>
+          </ng-container>
+
+          <ng-container *ngIf="getCompletedProductionJobsKeptOnCancel(cancelOrderTarget).length > 0">
+            <span class="modal-warning">Completed production will stay in stock.</span>
+            <ul class="modal-item-list">
+              <li *ngFor="let job of getCompletedProductionJobsKeptOnCancel(cancelOrderTarget)">
+                {{ job.jobNumber }} stays Completed; produced stock remains available.
+              </li>
+            </ul>
+          </ng-container>
+
+          <ng-container *ngIf="getProductionJobsWithMaterialsToReverse(cancelOrderTarget).length > 0">
+            <span>Used materials will be returned if safe.</span>
+          </ng-container>
+
+          <ng-container *ngIf="getActiveRelatedTasksForOrder(cancelOrderTarget).length > 0">
+            <span>Active tasks will be cancelled.</span>
+            <ul class="modal-item-list">
+              <li *ngFor="let task of getActiveRelatedTasksForOrder(cancelOrderTarget)">
+                {{ task.title }}: assigned to {{ getCreatedByUserName(task.assignedUserId) }}
+              </li>
+            </ul>
+          </ng-container>
+        </div>
+        <label class="form-group modal-note-field">
+          <span>Cancellation reason</span>
+          <textarea rows="3" [(ngModel)]="cancelOrderReason" [ngModelOptions]="{ standalone: true }"></textarea>
+        </label>
+        <div class="error-message" *ngIf="cancelOrderError">{{ cancelOrderError }}</div>
+        <div class="form-actions">
+          <button class="delete-btn" type="button" [disabled]="cancelOrderLoadingId === cancelOrderTarget.id" (click)="confirmCancelOrder()">
+            {{ cancelOrderLoadingId === cancelOrderTarget.id ? 'Cancelling...' : 'Confirm cancel' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="cancelOrderLoadingId === cancelOrderTarget.id" (click)="closeCancelOrderModal()">Keep order</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="undoCancelOrderTarget">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Undo cancellation</h2>
+        <div class="payment-summary">
+          <strong>{{ undoCancelOrderTarget.orderNumber }}</strong>
+          <span>{{ undoCancelOrderTarget.customerName }}</span>
+          <span>Restore this order to Pending. Stock will not be deducted again automatically.</span>
+        </div>
+        <div class="error-message" *ngIf="undoCancelOrderError">{{ undoCancelOrderError }}</div>
+        <div class="form-actions">
+          <button class="save-btn" type="button" [disabled]="undoCancelOrderLoadingId === undoCancelOrderTarget.id" (click)="confirmUndoCancelOrder()">
+            {{ undoCancelOrderLoadingId === undoCancelOrderTarget.id ? 'Restoring...' : 'Restore order' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="undoCancelOrderLoadingId === undoCancelOrderTarget.id" (click)="closeUndoCancelOrderModal()">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="payment-modal-backdrop" *ngIf="deleteOrderTarget">
+      <div class="payment-modal compact-modal" appScrollIntoViewOnOpen>
+        <h2>Delete order</h2>
+        <div class="payment-summary">
+          <strong>{{ deleteOrderTarget.orderNumber }}</strong>
+          <span>{{ deleteOrderTarget.customerName }}</span>
+          <span>This permanently removes the cancelled order if no linked records make deletion unsafe.</span>
+        </div>
+        <div class="error-message" *ngIf="deleteOrderError">{{ deleteOrderError }}</div>
+        <div class="form-actions">
+          <button class="delete-btn" type="button" [disabled]="deletingOrderId === deleteOrderTarget.id" (click)="confirmDeleteOrder()">
+            {{ deletingOrderId === deleteOrderTarget.id ? 'Deleting...' : 'Delete order' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="deletingOrderId === deleteOrderTarget.id" (click)="closeDeleteOrderModal()">Keep order</button>
+        </div>
+      </div>
+    </div>
+
+    <form
+      class="add-form-card"
+      *ngIf="showAddForm"
+      [formGroup]="orderForm"
+      (ngSubmit)="saveOrder()"
+    >
+      <h2>{{ isEditMode ? 'Edit Order' : 'Add Order' }}</h2>
+
+      <div class="generated-order-note" *ngIf="!isEditMode">
+        The order number will be added when you save.
+      </div>
+
+      <div class="order-form-panels">
+        <section class="form-panel order-customer-panel">
+          <div class="form-panel-heading">
+            <h3>Customer</h3>
+          </div>
+          <div class="form-group">
+            <label for="customerId">Customer</label>
+            <div class="readonly-value" *ngIf="isEditMode; else editableCustomerSelect">
+              {{ customerSearch || 'Customer locked' }}
+            </div>
+            <ng-template #editableCustomerSelect>
+            <div class="search-select">
+              <input
+                id="customerId"
+                type="search"
+                placeholder="Search active customers"
+                [(ngModel)]="customerSearch"
+                [ngModelOptions]="{ standalone: true }"
+                (input)="onCustomerSearchChange()"
+                [class.invalid-field]="
+                  orderForm.get('customerId')?.invalid && orderForm.get('customerId')?.touched
+                "
+              />
+              <button
+                class="clear-select-btn"
+                type="button"
+                *ngIf="orderForm.get('customerId')?.value"
+                (click)="clearSelectedCustomer()"
+              >
+                Clear
+              </button>
+              <div class="search-select-options" *ngIf="customerSearch || !orderForm.get('customerId')?.value">
+                <button
+                  type="button"
+                  class="search-select-option"
+                  *ngFor="let customer of filteredCustomerOptions"
+                  (click)="selectCustomer(customer)"
+                >
+                  <span>{{ getCustomerShortName(customer) }}</span>
+                  <small>{{ customer.email || customer.phone }}</small>
+                  <em *ngIf="customer.status !== 'Active'">Current customer</em>
+                </button>
+                <div class="field-error" *ngIf="customerLookupError">
+                  {{ customerLookupError }}
+                </div>
+                <div class="search-select-empty" *ngIf="!customerLookupError && filteredCustomerOptions.length === 0">
+                  No active customers found.
+                </div>
+              </div>
+            </div>
+            </ng-template>
+            <div
+              class="field-error"
+              *ngIf="
+                orderForm.get('customerId')?.hasError('required') &&
+                orderForm.get('customerId')?.touched
+              "
+            >
+              Customer is required.
+            </div>
+          </div>
+        </section>
+
+        <section class="form-panel order-info-panel">
+          <div class="form-panel-heading">
+            <h3>Order information</h3>
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="orderDate">Order Date</label>
+              <input
+                id="orderDate"
+                type="date"
+                formControlName="orderDate"
+                [class.invalid-field]="
+                  orderForm.get('orderDate')?.invalid && orderForm.get('orderDate')?.touched
+                "
+              />
+              <div
+                class="field-error"
+                *ngIf="
+                  orderForm.get('orderDate')?.hasError('required') &&
+                  orderForm.get('orderDate')?.touched
+                "
+              >
+                Order date is required.
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fulfillmentLocationId">Fulfilled from</label>
+              <select id="fulfillmentLocationId" formControlName="fulfillmentLocationId">
+                <option [ngValue]="null">Default location</option>
+                <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+                  {{ location.name }}{{ location.isDefault ? ' (default)' : '' }}
+                </option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="currency">Currency</label>
+              <select id="currency" formControlName="currency">
+                <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+                  {{ currency }}
+                </option>
+              </select>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="items-builder-card" [formGroup]="itemForm">
+        <h3>Add Order Item</h3>
+
+        <div class="form-grid item-grid">
+          <div class="form-group">
+            <label for="productId">Product</label>
+            <select
+              id="productId"
+              formControlName="productId"
+              [class.invalid-field]="
+                itemForm.get('productId')?.invalid && itemForm.get('productId')?.touched
+              "
+            >
+              <option [ngValue]="null">Select product</option>
+              <option
+                *ngFor="let product of products"
+                [ngValue]="product.id"
+              >
+                {{ product.name }} - {{ product.sku }} (Stock:
+                {{ formatQuantity(product.stock, product.unit) }})
+              </option>
+            </select>
+            <div
+              class="field-error"
+              *ngIf="
+                itemForm.get('productId')?.hasError('required') &&
+                itemForm.get('productId')?.touched
+              "
+            >
+              Product is required.
+            </div>
+            <p class="stock-note">Orders use product items only.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="quantity">Quantity</label>
+            <input
+              id="quantity"
+              type="number"
+              [attr.min]="getQuantityStepForSelectedProduct()"
+              [attr.step]="getQuantityStepForSelectedProduct()"
+              [attr.inputmode]="getQuantityInputModeForSelectedProduct()"
+              formControlName="quantity"
+              [class.invalid-field]="
+                itemForm.get('quantity')?.invalid && itemForm.get('quantity')?.touched
+              "
+            />
+            <div class="stock-note" *ngIf="selectedProductStock !== null">
+              Remaining total stock:
+              {{ formatQuantity(selectedProductStock, getSelectedProduct()?.unit ?? null) }}
+            </div>
+            <div class="stock-note" *ngIf="getSelectedProduct() as selectedProduct">
+              Quantity uses {{ selectedProduct.unit }}.
+            </div>
+            <div
+              class="field-error"
+              *ngIf="
+                itemForm.get('quantity')?.hasError('required') && itemForm.get('quantity')?.touched
+              "
+            >
+              Quantity is required.
+            </div>
+            <div
+              class="field-error"
+              *ngIf="itemForm.get('quantity')?.hasError('min') && itemForm.get('quantity')?.touched"
+            >
+              Quantity must be greater than 0.
+            </div>
+          </div>
+
+          <div class="form-group add-item-action">
+            <button class="secondary-btn" type="button" (click)="addItem()">Add Item</button>
+          </div>
+        </div>
+
+        <ng-container *ngIf="getSelectedProductStockReadiness() as readiness">
+          <div
+            class="stock-readiness-card"
+            [class.ready]="readiness.hasEnoughHere"
+            [class.warning]="!readiness.hasEnoughHere"
+          >
+            <div class="stock-readiness-header">
+              <div>
+                <strong>
+                  {{
+                    readiness.hasEnoughHere
+                      ? 'Available in selected warehouse'
+                      : 'Not enough stock in the selected warehouse'
+                  }}
+                </strong>
+                <p>Selected warehouse: {{ readiness.locationName }}</p>
+              </div>
+              <span class="status-badge" [class.completed]="readiness.hasEnoughHere" [class.pending]="!readiness.hasEnoughHere">
+                {{ readiness.hasEnoughHere ? 'Ready' : 'Short' }}
+              </span>
+            </div>
+
+            <div class="stock-readiness-grid">
+              <div>
+                <span class="detail-label">Available here</span>
+                <strong>{{ formatQuantity(readiness.availableHere, readiness.unit) }}</strong>
+              </div>
+              <div>
+                <span class="detail-label">Needed</span>
+                <strong>{{ formatQuantity(readiness.requestedQuantity, readiness.unit) }}</strong>
+              </div>
+              <div *ngIf="!readiness.hasEnoughHere">
+                <span class="detail-label">Missing</span>
+                <strong>{{ formatQuantity(readiness.missingQuantity, readiness.unit) }}</strong>
+              </div>
+            </div>
+
+            <div class="location-breakdown" *ngIf="!readiness.hasEnoughHere">
+              <span *ngFor="let location of readiness.locationBreakdown">
+                Available in {{ location.locationName }}:
+                {{ formatQuantity(location.quantity, readiness.unit) }}
+              </span>
+            </div>
+
+            <div class="stock-guidance" *ngIf="!readiness.hasEnoughHere">
+              <ng-container *ngIf="readiness.enoughLocation; else notEnoughAnywhere">
+                <p>This product is available in another warehouse. You can transfer stock before completing the order.</p>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canOpenStockTransferShortcut(readiness)"
+                  (click)="openStockTransferShortcut(readiness)"
+                >
+                  Open Stock Transfers
+                </button>
+                <p *ngIf="!canManageStockTransfers()">Ask a manager to transfer stock before completing this order.</p>
+              </ng-container>
+              <ng-template #notEnoughAnywhere>
+                <p>Not enough stock across all warehouses. You may need to produce or prepare this item.</p>
+              </ng-template>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+
+      <div class="items-table-card" *ngIf="orderItems.length > 0">
+        <h3>Current Order Items</h3>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>SKU</th>
+              <th>Quantity</th>
+              <th>Warehouse stock</th>
+              <th>Unit Price</th>
+              <th>Line Total</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr *ngFor="let item of orderItems; let i = index">
+              <td>{{ item.productName }}</td>
+              <td>{{ item.sku }}</td>
+              <td>{{ formatQuantity(item.quantity, item.productUnit) }}</td>
+              <td>
+                <ng-container *ngIf="getOrderItemStockReadiness(item) as readiness; else stockUnknown">
+                  <span
+                    class="inline-stock-status"
+                    [class.ready]="readiness.hasEnoughHere"
+                    [class.warning]="!readiness.hasEnoughHere"
+                  >
+                    {{ readiness.hasEnoughHere ? 'Ready' : 'Missing ' + formatQuantity(readiness.missingQuantity, readiness.unit) }}
+                  </span>
+                  <small>
+                    {{ readiness.locationName }}:
+                    {{ formatQuantity(readiness.availableHere, readiness.unit) }}
+                  </small>
+                </ng-container>
+                <ng-template #stockUnknown>-</ng-template>
+              </td>
+              <td>
+                {{ formatMoney(item.unitPrice, item.currency) }}
+                <small *ngIf="formatConvertedFrom(item.originalUnitPrice, item.originalCurrency)">
+                  {{ formatConvertedFrom(item.originalUnitPrice, item.originalCurrency) }}
+                </small>
+              </td>
+              <td>{{ formatMoney(item.lineTotal, item.currency) }}</td>
+              <td>
+                <button class="remove-item-btn" type="button" (click)="removeItem(i)">
+                  Remove
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="order-total-box">
+          <strong>Total: {{ formatMoney(orderTotal, orderCurrency) }}</strong>
+        </div>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <div class="reopen-request-panel panel-warning" *ngIf="canShowReopenRequestAction()">
+        <div class="request-panel-heading">
+          <div>
+            <strong>Need this order reopened?</strong>
+            <p>Send a request so the right person can review it.</p>
+          </div>
+        </div>
+
+        <div class="request-form" *ngIf="requestFormOrderId === editingOrderId">
+          <label for="orderReopenRequestMessage">Reason</label>
+          <textarea
+            id="orderReopenRequestMessage"
+            rows="3"
+            placeholder="Why should this order be reopened?"
+            [(ngModel)]="requestMessage"
+            [ngModelOptions]="{ standalone: true }"
+          ></textarea>
+
+          <div class="error-message" *ngIf="requestError">
+            {{ requestError }}
+          </div>
+
+          <div class="form-actions">
+            <button
+              class="save-btn"
+              type="button"
+              [disabled]="isSendingRequest"
+              (click)="sendOrderReopenRequest()"
+            >
+              {{ isSendingRequest ? 'Sending...' : 'Send request' }}
+            </button>
+            <button
+              class="secondary-btn"
+              type="button"
+              [disabled]="isSendingRequest"
+              (click)="cancelOrderReopenRequestForm()"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+
+        <div class="success-message" *ngIf="requestSuccess">
+          {{ requestSuccess }}
+        </div>
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update' : 'Save' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search orders..." [(ngModel)]="searchTerm" />
+
+      <select [(ngModel)]="selectedStatus">
+        <option value="All">All Statuses</option>
+        <option value="Pending">Pending</option>
+        <option value="Pending Production">Pending Production</option>
+        <option value="In Production">In Production</option>
+        <option value="Production Done">Production Done</option>
+        <option value="Ready to Ship">Ready to Ship</option>
+        <option value="Shipped">Shipped</option>
+        <option value="Delivered">Delivered</option>
+        <option value="Completed">Completed</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+
+      <select [(ngModel)]="selectedPaymentStatus">
+        <option value="All">All payment statuses</option>
+        <option value="Not paid">Not paid</option>
+        <option value="Partially paid">Partially paid</option>
+        <option value="Paid">Paid</option>
+      </select>
+
+      <select [(ngModel)]="selectedCustomerId">
+        <option [ngValue]="null">All Customers</option>
+        <option *ngFor="let customer of customers" [ngValue]="customer.id">
+          {{ getCustomerShortName(customer) }}
+        </option>
+      </select>
+
+      <select [(ngModel)]="selectedLocationId">
+        <option value="All">All locations</option>
+        <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+
+      <select [(ngModel)]="selectedSort">
+        <option value="oldest">Time: Oldest first</option>
+        <option value="newest">Time: Newest first</option>
+        <option value="total-asc">Total price: Low to high</option>
+        <option value="total-desc">Total price: High to low</option>
+        <option value="customer-asc">Customer name: A-Z</option>
+        <option value="customer-desc">Customer name: Z-A</option>
+      </select>
+
+      <span class="table-count">{{ filteredOrders.length }} Orders</span>
+    </div>
+
+    <div class="error-message" *ngIf="deleteError">
+      {{ deleteError }}
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Order Number</th>
+            <th>Customer</th>
+            <th>Created By</th>
+            <th>Location</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Items</th>
+            <th>Total</th>
+            <th *ngIf="showProductionColumn">Production</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <ng-container *ngFor="let order of filteredOrders">
+            <tr
+              class="clickable-detail-row"
+              [class.focused-row]="isFocusedOrder(order.id) || expandedOrderId === order.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedOrderId === order.id"
+              (click)="toggleOrderDetails(order.id)"
+              (keydown.enter)="toggleOrderDetails(order.id)"
+              (keydown.space)="toggleOrderDetails(order.id); $event.preventDefault()"
+            >
+              <td>{{ order.id }}</td>
+              <td>{{ order.orderNumber }}</td>
+              <td>{{ order.customerName }}</td>
+              <td>{{ getCreatedByUserName(order.createdByUserId) }}</td>
+              <td>{{ getOrderLocationName(order) }}</td>
+              <td>{{ order.orderDate }}</td>
+              <td>
+                <div class="status-stack">
+                  <span
+                    class="status-badge"
+                    [ngClass]="getOrderDisplayStatusClass(order)"
+                  >
+                    {{ getOrderDisplayStatus(order) }}
+                  </span>
+                  <span
+                    class="payment-badge"
+                    *ngIf="shouldShowOrderPaymentBadge(order)"
+                    [ngClass]="getOrderPaymentBadgeClass(order)"
+                  >
+                    {{ getOrderPaymentStatus(order) }}
+                  </span>
+                </div>
+                <span class="item-description" *ngIf="getOrderShipmentNote(order)">
+                  {{ getOrderShipmentNote(order) }}
+                </span>
+              </td>
+              <td>{{ order.items.length }}</td>
+              <td>
+                <strong>{{ formatMoney(order.totalAmount, order.currency) }}</strong>
+                <span
+                  class="item-description"
+                  *ngIf="order.baseCurrencyAmount && order.baseCurrency !== order.currency"
+                >
+                  {{ formatMoney(order.baseCurrencyAmount, order.baseCurrency) }}
+                </span>
+                <span class="item-description" *ngIf="order.exchangeRateMissing">
+                  Rate missing
+                </span>
+              </td>
+              <td *ngIf="showProductionColumn">
+                <ng-container
+                  *ngIf="getLinkedProductionJobs(order.id).length > 0; else noProductionJob"
+                >
+                  <div class="production-info" *ngFor="let productionJob of getLinkedProductionJobs(order.id)">
+                    <span>{{ productionJob.jobNumber }}</span>
+                    <span
+                      class="status-badge"
+                      [class.pending]="productionJob.status === 'Pending'"
+                      [class.in-progress]="productionJob.status === 'In Progress'"
+                      [class.completed]="productionJob.status === 'Completed'"
+                    >
+                      {{ productionJob.status }}
+                    </span>
+                  </div>
+                </ng-container>
+
+                <ng-template #noProductionJob>-</ng-template>
+              </td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canMarkReadyToShip(order)"
+                  (click)="openReadyModal(order)"
+                >
+                  Mark Ready to Ship
+                </button>
+
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canCreateShipmentForOrder(order)"
+                  (click)="openShipmentForOrder(order)"
+                >
+                  Create shipment
+                </button>
+
+                <button
+                  class="save-btn"
+                  type="button"
+                  *ngIf="canCompleteOrder(order)"
+                  (click)="openCompleteModal(order)"
+                >
+                  Complete Order
+                </button>
+
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canRecordPayment(order)"
+                  (click)="openPaymentModal(order)"
+                >
+                  Record payment
+                </button>
+
+                <button
+                  class="edit-btn"
+                  type="button"
+                  *ngIf="canEditOrder(order)"
+                  (click)="startEdit(order)"
+                >
+                  Edit
+                </button>
+
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canCancelOrder(order)"
+                  (click)="openCancelOrderModal(order)"
+                  [disabled]="cancelOrderLoadingId === order.id"
+                >
+                  {{ cancelOrderLoadingId === order.id ? 'Cancelling...' : 'Cancel Order' }}
+                </button>
+
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canUndoCancelOrder(order)"
+                  (click)="openUndoCancelOrderModal(order)"
+                  [disabled]="undoCancelOrderLoadingId === order.id"
+                >
+                  {{ undoCancelOrderLoadingId === order.id ? 'Restoring...' : 'Undo Cancel' }}
+                </button>
+
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canDeleteOrder(order)"
+                  (click)="openDeleteOrderModal(order)"
+                  [disabled]="deletingOrderId === order.id"
+                >
+                  {{ deletingOrderId === order.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedOrderId === order.id" class="details-row">
+              <td [attr.colspan]="showProductionColumn ? 10 : 9">
+                <div class="order-details-box">
+                  <div class="details-header">
+                    <h4>Order Summary</h4>
+                    <button class="print-btn" type="button" (click)="openOrderPrint(order.id)">
+                      Print
+                    </button>
+                  </div>
+
+                  <table class="details-table">
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>SKU</th>
+                        <th>Quantity</th>
+                        <th>Assigned to production</th>
+                        <th>Remaining for production</th>
+                        <th>Warehouse stock</th>
+                        <th>Unit Price</th>
+                        <th>Line Total</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      <tr *ngFor="let item of order.items">
+                        <td>{{ item.productName }}</td>
+                        <td>{{ item.sku }}</td>
+                        <td>{{ formatQuantity(item.quantity, item.productUnit) }}</td>
+                        <td>{{ formatQuantity(getOrderProductionAssignedQuantity(order, item), item.productUnit) }}</td>
+                        <td>{{ formatQuantity(getOrderProductionRemainingQuantity(order, item), item.productUnit) }}</td>
+                        <td>
+                          <ng-container *ngIf="isOrderStockPrepared(order); else pendingReadiness">
+                            Stock prepared
+                          </ng-container>
+                          <ng-template #pendingReadiness>
+                            <ng-container *ngIf="getOrderDetailsStockReadiness(order, item) as readiness; else detailsStockUnknown">
+                              <span
+                                class="inline-stock-status"
+                                [class.ready]="readiness.hasEnoughHere"
+                                [class.warning]="!readiness.hasEnoughHere"
+                              >
+                                {{ readiness.hasEnoughHere ? 'Ready' : 'Missing ' + formatQuantity(readiness.missingQuantity, readiness.unit) }}
+                              </span>
+                              <small>
+                                {{ readiness.locationName }}:
+                                {{ formatQuantity(readiness.availableHere, readiness.unit) }}
+                              </small>
+                            </ng-container>
+                          </ng-template>
+                          <ng-template #detailsStockUnknown>-</ng-template>
+                        </td>
+                        <td>
+                          {{ formatMoney(item.unitPrice, item.currency || order.currency) }}
+                          <small *ngIf="formatConvertedFrom(item.originalUnitPrice, item.originalCurrency)">
+                            {{ formatConvertedFrom(item.originalUnitPrice, item.originalCurrency) }}
+                          </small>
+                        </td>
+                        <td>{{ formatMoney(item.lineTotal, item.currency || order.currency) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div class="production-details-section" *ngIf="showProductionColumn">
+                    <h4>Work Summary</h4>
+
+                    <div class="production-details-grid">
+                      <div>
+                        <span class="detail-label">Order</span>
+                        <strong>{{ order.orderNumber }}</strong>
+                      </div>
+
+                      <div *ngIf="order.linkedQuotationNumber">
+                        <span class="detail-label">Linked quotation</span>
+                        <strong>{{ order.linkedQuotationNumber }}</strong>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Shipments</span>
+                        <strong>{{ getLinkedShipments(order.id).length || 'None' }}</strong>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Order Status</span>
+                        <div class="status-stack">
+                          <span
+                            class="status-badge"
+                            [ngClass]="getOrderDisplayStatusClass(order)"
+                          >
+                            {{ getOrderDisplayStatus(order) }}
+                          </span>
+                          <span
+                            class="payment-badge"
+                            *ngIf="shouldShowOrderPaymentBadge(order)"
+                            [ngClass]="getOrderPaymentBadgeClass(order)"
+                          >
+                            {{ getOrderPaymentStatus(order) }}
+                          </span>
+                        </div>
+                        <small *ngIf="getOrderShipmentNote(order)">{{ getOrderShipmentNote(order) }}</small>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Payment</span>
+                        <strong>{{ getOrderPaymentStatus(order) }}</strong>
+                        <small>
+                          Paid {{ formatMoney(getOrderPaidAmount(order), order.currency) }} /
+                          {{ formatMoney(order.totalAmount, order.currency) }}
+                        </small>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Fulfilled from</span>
+                        <strong>{{ getOrderLocationName(order) }}</strong>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Related production jobs</span>
+                        <strong>{{ getLinkedProductionJobs(order.id).length || 'None' }}</strong>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Derived production</span>
+                        <strong>{{ order.productionStatus || 'None' }}</strong>
+                      </div>
+
+                      <ng-container *ngIf="getLinkedProductionJob(order.id) as productionJob">
+                        <div>
+                          <span class="detail-label">First Production Job</span>
+                          <strong>{{ productionJob.jobNumber }}</strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Production Status</span>
+                          <span
+                            class="status-badge"
+                            [class.pending]="productionJob.status === 'Pending'"
+                            [class.in-progress]="productionJob.status === 'In Progress'"
+                            [class.completed]="productionJob.status === 'Completed'"
+                          >
+                            {{ productionJob.status }}
+                          </span>
+                        </div>
+                      </ng-container>
+
+                      <div>
+                        <span class="detail-label">Tasks</span>
+                        <strong>{{ getRelatedTaskCount(order) }} total</strong>
+                      </div>
+
+                      <div>
+                        <span class="detail-label">Task Progress</span>
+                        <strong>
+                          {{ getCompletedRelatedTaskCount(order) }} completed /
+                          {{ getIncompleteRelatedTaskCount(order) }} incomplete
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div class="generated-order-note" *ngIf="getLinkedShipments(order.id).length > 0; else noShipmentBlock">
+                      <strong>Delivery tracking</strong>
+                      <span *ngFor="let shipment of getLinkedShipments(order.id)">
+                        {{ shipment.shipmentNumber }} - {{ shipment.status }}
+                      </span>
+                    </div>
+                    <ng-template #noShipmentBlock>
+                      <div class="generated-order-note" *ngIf="canCreateShipmentForOrder(order)">
+                        <strong>Delivery tracking</strong>
+                        <span>No shipment yet.</span>
+                        <button class="add-btn" type="button" (click)="openShipmentForOrder(order)">
+                          Create shipment
+                        </button>
+                      </div>
+                    </ng-template>
+
+                    <div
+                      class="generated-order-note"
+                      [class.panel-success]="canMarkReadyToShip(order) || canCreateShipmentForOrder(order) || canCompleteOrder(order)"
+                      [class.panel-warning]="!canMarkReadyToShip(order) && !canCreateShipmentForOrder(order) && !canCompleteOrder(order)"
+                    >
+                      <strong>Next step</strong>
+                      <span *ngFor="let reason of getOrderReadinessMessages(order)">
+                        {{ reason }}
+                      </span>
+                    </div>
+
+                    <div
+                      class="generated-order-note panel-info"
+                      *ngIf="getLinkedProductionJobs(order.id).length > 0"
+                    >
+                      This order has production assigned. Completion and cancellation follow the
+                      production progress.
+                    </div>
+
+                    <h4>Production Job Details</h4>
+
+                    <ng-container
+                      *ngIf="
+                        getLinkedProductionJobs(order.id).length > 0;
+                        else noLinkedProductionJob
+                      "
+                    >
+                      <div class="production-details-grid" *ngFor="let productionJob of getLinkedProductionJobs(order.id)">
+                        <div>
+                          <span class="detail-label">Job Number</span>
+                          <strong>{{ productionJob.jobNumber }}</strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Status</span>
+                          <span
+                            class="status-badge"
+                            [class.pending]="productionJob.status === 'Pending'"
+                            [class.in-progress]="productionJob.status === 'In Progress'"
+                            [class.completed]="productionJob.status === 'Completed'"
+                          >
+                            {{ productionJob.status }}
+                          </span>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Start Date</span>
+                          <strong>{{ productionJob.startDate }}</strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Due Date</span>
+                          <strong>{{ productionJob.dueDate }}</strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Created By</span>
+                          <strong>{{ getCreatedByUserName(productionJob.createdByUserId) }}</strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Tasks</span>
+                          <strong>
+                            {{ getCompletedLinkedTaskCount(productionJob.id) }} /
+                            {{ getLinkedTaskCount(productionJob.id) }} completed
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span class="detail-label">Produced items</span>
+                          <strong>
+                            <ng-container *ngIf="productionJob.outputLines?.length; else noProducedLines">
+                              <span *ngFor="let line of productionJob.outputLines">
+                                {{ line.itemName }}:
+                                {{ formatQuantity(line.quantity, line.unit) }}
+                              </span>
+                            </ng-container>
+                            <ng-template #noProducedLines>-</ng-template>
+                          </strong>
+                        </div>
+                      </div>
+                    </ng-container>
+
+                    <ng-template #noLinkedProductionJob>
+                      <div class="empty-state">No production job is linked yet.</div>
+                    </ng-template>
+                  </div>
+
+                  <div class="payments-section">
+                    <div class="section-heading">
+                      <div>
+                        <h4>Payment history</h4>
+                        <p>
+                          Remaining: {{ formatMoney(getOrderRemainingAmount(order), order.currency) }}
+                        </p>
+                      </div>
+                      <button
+                        class="secondary-btn"
+                        type="button"
+                        *ngIf="canRecordPayment(order)"
+                        (click)="openPaymentModal(order)"
+                      >
+                        Record payment
+                      </button>
+                    </div>
+
+                    <div class="success-message" *ngIf="paymentActionSuccess">
+                      {{ paymentActionSuccess }}
+                    </div>
+
+                    <div class="payment-history-table" *ngIf="getOrderPaymentRecords(order).length > 0; else noPaymentHistory">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Record</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Actor</th>
+                            <th>Method</th>
+                            <th>Note</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr *ngFor="let payment of getOrderPaymentRecords(order)">
+                            <td>{{ payment.recordNumber }}</td>
+                            <td>{{ formatMoney(payment.amount, payment.currency) }}</td>
+                            <td>{{ formatPaymentDateTime(payment.recordDate) }}</td>
+                            <td>{{ payment.createdByName || getCreatedByUserName(payment.createdByUserId) }}</td>
+                            <td>{{ payment.paymentMethod || '-' }}</td>
+                            <td>{{ payment.description || '-' }}</td>
+                            <td>
+                              <span class="status-badge" [class.completed]="payment.status === 'Confirmed'" [class.cancelled]="payment.status === 'Cancelled'">
+                                {{ payment.status }}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                class="delete-btn"
+                                type="button"
+                                *ngIf="canManageOrderPayments() && payment.status !== 'Cancelled'"
+                                (click)="openCancelPaymentModal(order, payment)"
+                              >
+                                Cancel
+                              </button>
+                              <span *ngIf="payment.status === 'Cancelled'">-</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <ng-template #noPaymentHistory>
+                      <div class="empty-state">No customer payments recorded yet.</div>
+                    </ng-template>
+                  </div>
+
+                  <div class="requests-section">
+                    <div class="section-heading">
+                      <div>
+                        <h4>Reopen requests</h4>
+                        <p>Keep up with requests connected to this order.</p>
+                      </div>
+                      <button
+                        class="secondary-btn"
+                        type="button"
+                        *ngIf="
+                          canShowOrderRequestEntry(order) &&
+                          requestFormOrderId !== order.id &&
+                          !getPendingOrderRequest(order.id)
+                        "
+                        (click)="openOrderReopenRequestForm(order.id)"
+                      >
+                        Send request
+                      </button>
+                    </div>
+
+                    <div
+                      class="reopen-request-panel panel-warning"
+                      *ngIf="canShowOrderRequestEntry(order) && requestFormOrderId === order.id"
+                    >
+                      <div class="request-panel-heading">
+                        <div>
+                          <strong>Need this order reopened?</strong>
+                          <p>Send a request so the order creator can review it.</p>
+                        </div>
+                      </div>
+
+                      <div class="request-form">
+                        <label for="orderDetailsReopenRequestMessage">Reason</label>
+                        <textarea
+                          id="orderDetailsReopenRequestMessage"
+                          rows="3"
+                          placeholder="Why should this order be reopened?"
+                          [(ngModel)]="requestMessage"
+                          [ngModelOptions]="{ standalone: true }"
+                        ></textarea>
+
+                        <div class="error-message" *ngIf="requestError">
+                          {{ requestError }}
+                        </div>
+
+                        <div class="form-actions">
+                          <button
+                            class="save-btn"
+                            type="button"
+                            [disabled]="isSendingRequest"
+                            (click)="sendOrderReopenRequest()"
+                          >
+                            {{ isSendingRequest ? 'Sending...' : 'Send request' }}
+                          </button>
+                          <button
+                            class="secondary-btn"
+                            type="button"
+                            [disabled]="isSendingRequest"
+                            (click)="cancelOrderReopenRequestForm()"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="success-message" *ngIf="requestSuccess">
+                        {{ requestSuccess }}
+                      </div>
+                    </div>
+
+                    <div
+                      class="success-message"
+                      *ngIf="canShowOrderRequestEntry(order) && requestSuccess && requestFormOrderId !== order.id"
+                    >
+                      {{ requestSuccess }}
+                    </div>
+
+                    <div class="loading-box" *ngIf="isOrderRequestsLoading(order.id)">
+                      Loading related requests...
+                    </div>
+
+                    <div
+                      class="request-summary-panel panel-warning"
+                      *ngIf="!isOrderRequestsLoading(order.id) && getPendingOrderRequest(order.id) as pendingRequest"
+                    >
+                      <div class="request-summary-header">
+                        <strong>Waiting for review</strong>
+                        <button
+                          class="secondary-btn"
+                          type="button"
+                          (click)="openRequestDetails(pendingRequest.id)"
+                        >
+                          Open request
+                        </button>
+                      </div>
+                      <p>{{ getRequestStatusMessage(pendingRequest) }}</p>
+                    </div>
+
+                    <div
+                      class="request-summary-list"
+                      *ngIf="!isOrderRequestsLoading(order.id) && getOrderRequests(order.id).length > 0"
+                    >
+                      <article
+                        class="request-summary-card"
+                        *ngFor="let request of getOrderRequests(order.id)"
+                      >
+                        <div class="request-summary-header">
+                          <strong>{{ request.title }}</strong>
+                          <span
+                            class="status-badge"
+                            [class.pending]="request.status === 'Pending'"
+                            [class.approved]="request.status === 'Approved'"
+                            [class.rejected]="request.status === 'Rejected'"
+                          >
+                            {{ request.status }}
+                          </span>
+                        </div>
+                        <p>{{ request.message }}</p>
+                        <div class="request-summary-meta">
+                          <span>{{ getRequestDate(request) }}</span>
+                          <button
+                            class="secondary-btn"
+                            type="button"
+                            (click)="openRequestDetails(request.id)"
+                          >
+                            Open request
+                          </button>
+                        </div>
+                      </article>
+                    </div>
+
+                    <div
+                      class="empty-state"
+                      *ngIf="!isOrderRequestsLoading(order.id) && getOrderRequests(order.id).length === 0"
+                    >
+                      No reopen requests yet.
+                    </div>
+                  </div>
+
+                  <div class="activity-section">
+                    <h4>Recent Activity</h4>
+                    <app-activity-list
+                      [activities]="getOrderActivity(order.id)"
+                      [isLoading]="isOrderActivityLoading(order.id)"
+                      [compact]="true"
+                      emptyMessage="No recent activity for this order yet."
+                    ></app-activity-list>
+                  </div>
+
+                  <div class="returns-section">
+                    <div class="section-heading">
+                      <div>
+                        <h4>Returns</h4>
+                        <p>
+                          Returned quantity: {{ getOrderReturnedQuantity(order.id) }} · Active
+                          returns: {{ getActiveReturnCount(order.id) }}
+                        </p>
+                      </div>
+                      <button
+                        class="secondary-btn"
+                        type="button"
+                        *ngIf="order.status === 'Completed'"
+                        (click)="createReturnForOrder(order)"
+                      >
+                        Create return
+                      </button>
+                    </div>
+
+                    <div class="request-summary-list" *ngIf="getOrderReturns(order.id).length > 0">
+                      <article
+                        class="request-summary-card"
+                        *ngFor="let customerReturn of getOrderReturns(order.id)"
+                      >
+                        <div class="request-summary-header">
+                          <strong>{{ customerReturn.returnNumber }}</strong>
+                          <span class="status-badge">{{ customerReturn.status }}</span>
+                        </div>
+                        <p>
+                          {{ customerReturn.refundStatus }} ·
+                          {{ formatMoney(customerReturn.refundAmount, customerReturn.refundCurrency || order.currency) }}
+                        </p>
+                      </article>
+                    </div>
+
+                    <div class="empty-state" *ngIf="getOrderReturns(order.id).length === 0">
+                      No returns yet.
+                    </div>
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="order"
+                    [entityId]="order.id"
+                    [showProofUpload]="order.status === 'Completed'"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredOrders.length === 0">
+            <td [attr.colspan]="showProductionColumn ? 11 : 10" class="empty-state">
+              No orders yet. Add one when a customer places an order.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

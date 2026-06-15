@@ -1,0 +1,361 @@
+<div class="quotations-page">
+  <div class="page-header">
+    <div>
+      <h1>Quotations</h1>
+      <p>Prepare price offers, send them, and convert accepted quotations into orders.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredQuotations.length === 0"
+        (click)="exportQuotations()"
+      >
+        Export CSV
+      </button>
+      <button class="add-btn" type="button" [class.cancel-toggle]="showForm" (click)="toggleForm()">
+        {{ showForm ? 'Cancel' : 'New quotation' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading quotations...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    <span>{{ loadError }}</span>
+    <button class="retry-btn" type="button" (click)="loadData()">Retry</button>
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="message warning" *ngFor="let warning of loadWarnings">
+      {{ warning }}
+    </div>
+    <div class="message success" *ngIf="actionSuccess">{{ actionSuccess }}</div>
+    <div class="message error" *ngIf="actionError">{{ actionError }}</div>
+
+    <form class="form-card" *ngIf="showForm" (ngSubmit)="saveQuotation()">
+      <div class="form-heading">
+        <div>
+          <h2>{{ isEditMode ? 'Edit quotation' : 'New quotation' }}</h2>
+          <p>The quotation number will be generated when saved.</p>
+        </div>
+        <span class="badge">Draft</span>
+      </div>
+
+      <div class="form-grid">
+        <label>
+          Customer
+          <div class="search-select">
+            <input
+              type="search"
+              name="customerSearch"
+              placeholder="Search active customers"
+              [(ngModel)]="customerSearch"
+              (ngModelChange)="onCustomerSearchChange()"
+            />
+            <button type="button" class="clear-select-btn" *ngIf="form.customerId" (click)="clearCustomer()">
+              Clear
+            </button>
+            <div class="search-select-options">
+              <button
+                type="button"
+                class="search-select-option"
+                *ngFor="let customer of activeCustomerOptions"
+                (click)="selectCustomer(customer)"
+              >
+                <span>{{ getCustomerShortName(customer) }}</span>
+                <small>{{ customer.email || customer.phone }}</small>
+              </button>
+              <div class="search-select-empty" *ngIf="activeCustomerOptions.length === 0">
+                No active customers found.
+              </div>
+            </div>
+          </div>
+        </label>
+
+        <div class="customer-context" *ngIf="getSelectedCustomer() as selectedCustomer">
+          <strong>{{ getCustomerFullName(selectedCustomer) }}</strong>
+          <span>{{ selectedCustomer.email }} / {{ selectedCustomer.phone }}</span>
+          <span>{{ getCustomerAddressSummary(selectedCustomer) }}</span>
+        </div>
+
+        <label>
+          Quotation date
+          <input type="date" name="quotationDate" [(ngModel)]="form.quotationDate" />
+        </label>
+
+        <label>
+          Valid until
+          <input type="date" name="validUntil" [(ngModel)]="form.validUntil" />
+        </label>
+
+        <label>
+          Currency
+          <select name="currency" [(ngModel)]="form.currency" (change)="onCurrencyChange()">
+            <option *ngFor="let currency of supportedCurrencies" [value]="currency">
+              {{ currency }}
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <section class="line-panel">
+        <div class="section-heading">
+          <h3>Items</h3>
+          <p>Use product prices, convert with exact exchange rates, or enter a manual price.</p>
+        </div>
+
+        <div class="line-entry">
+          <label>
+            Product
+            <div class="search-select">
+              <input
+                type="search"
+                name="productSearch"
+                placeholder="Search active products"
+                [(ngModel)]="productSearch"
+                (ngModelChange)="onProductSearchChange()"
+              />
+              <button
+                type="button"
+                class="clear-select-btn"
+                *ngIf="selectedProductId"
+                (click)="clearSelectedProduct()"
+              >
+                Clear
+              </button>
+              <div class="search-select-options" *ngIf="productSearch || !selectedProductId">
+                <button
+                  type="button"
+                  class="search-select-option"
+                  *ngFor="let product of productOptions"
+                  (click)="selectProduct(product)"
+                >
+                  <span>{{ product.name }}</span>
+                  <small>{{ getProductResultMeta(product) }}</small>
+                </button>
+                <div class="search-select-empty" *ngIf="productOptions.length === 0">
+                  No active products found.
+                </div>
+              </div>
+              <div class="selected-pill" *ngIf="getSelectedProduct() as selectedProduct">
+                <strong>{{ selectedProduct.name }}</strong>
+                <span>{{ getProductResultMeta(selectedProduct) }}</span>
+              </div>
+            </div>
+          </label>
+
+          <label>
+            Quantity
+            <input
+              type="number"
+              name="outputQuantity"
+              [(ngModel)]="outputQuantity"
+              [step]="getSelectedProduct() ? getQuantityStep(getSelectedProduct()!.unit) : 1"
+              [inputMode]="getSelectedProduct() ? getQuantityInputMode(getSelectedProduct()!.unit) : 'decimal'"
+              min="0"
+            />
+          </label>
+
+          <label>
+            Manual unit price
+            <input
+              type="number"
+              name="manualUnitPrice"
+              [(ngModel)]="manualUnitPrice"
+              min="0"
+              step="0.01"
+              placeholder="Optional"
+            />
+          </label>
+
+          <button class="add-line-btn" type="button" (click)="addLine()">
+            <img src="assets/icons/actions/icon-add-plus.svg" alt="" aria-hidden="true" />
+            Add item
+          </button>
+        </div>
+
+        <div class="message error" *ngIf="lineEntryError">{{ lineEntryError }}</div>
+
+        <table class="lines-table" *ngIf="quotationLines.length > 0">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Quantity</th>
+              <th>Unit price</th>
+              <th>Total</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of quotationLines; let i = index">
+              <td>
+                <strong>{{ line.itemName }}</strong>
+                <span>{{ getConvertedFromLabel(line) }}</span>
+              </td>
+              <td>{{ line.quantity }} {{ line.unit }}</td>
+              <td>{{ formatMoney(line.unitPrice, line.currency) }}</td>
+              <td>{{ formatMoney(line.lineTotal, line.currency) }}</td>
+              <td>
+                <button type="button" class="ghost-danger" (click)="removeLine(i)">Remove</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="form-grid">
+        <label>
+          Discount amount
+          <input type="number" name="discountAmount" [(ngModel)]="form.discountAmount" min="0" step="0.01" />
+        </label>
+        <label>
+          Notes
+          <textarea name="notes" rows="3" [(ngModel)]="form.notes"></textarea>
+        </label>
+        <label>
+          Terms
+          <textarea name="terms" rows="3" [(ngModel)]="form.terms"></textarea>
+        </label>
+      </div>
+
+      <div class="totals-panel">
+        <span>Subtotal: {{ formatMoney(subtotal, form.currency) }}</span>
+        <span>Discount: {{ formatMoney(form.discountAmount, form.currency) }}</span>
+        <strong>Total: {{ formatMoney(totalAmount, form.currency) }}</strong>
+      </div>
+
+      <div class="message error" *ngIf="formError">{{ formError }}</div>
+
+      <div class="form-actions">
+        <button class="secondary-btn" type="button" (click)="toggleForm()">Cancel</button>
+        <button class="primary-btn" type="submit" [disabled]="isSaving">
+          <img src="assets/icons/actions/icon-complete-check.svg" alt="" aria-hidden="true" />
+          {{ isSaving ? 'Saving...' : 'Save quotation' }}
+        </button>
+      </div>
+    </form>
+
+    <div class="toolbar filters-bar">
+      <input type="search" placeholder="Search quotations or customers" [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedStatus">
+        <option *ngFor="let status of statuses" [value]="status">{{ status }}</option>
+      </select>
+      <select [(ngModel)]="selectedCurrency">
+        <option value="All">All currencies</option>
+        <option *ngFor="let currency of supportedCurrencies" [value]="currency">{{ currency }}</option>
+      </select>
+      <span class="table-count">{{ filteredQuotations.length }} Quotations</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Quotation</th>
+            <th>Customer</th>
+            <th>Status</th>
+            <th>Date</th>
+            <th>Total</th>
+            <th>Converted order</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            *ngFor="let quotation of filteredQuotations"
+            [id]="'quotation-row-' + quotation.id"
+            class="clickable-detail-row"
+            [class.focused-row]="focusedQuotationId === quotation.id || expandedQuotationId === quotation.id"
+            tabindex="0"
+            [attr.aria-expanded]="expandedQuotationId === quotation.id"
+            (click)="toggleQuotationDetails(quotation)"
+            (keydown.enter)="toggleQuotationDetails(quotation)"
+            (keydown.space)="toggleQuotationDetails(quotation); $event.preventDefault()"
+          >
+            <td>
+              <strong>{{ quotation.quotationNumber }}</strong>
+            </td>
+            <td>{{ quotation.customerName }}</td>
+            <td><span class="status-badge" [class]="quotation.status.toLowerCase().replace(' ', '-')">{{ quotation.status }}</span></td>
+            <td>{{ formatDate(quotation.quotationDate) }}</td>
+            <td>
+              <strong>{{ formatMoney(quotation.totalAmount, quotation.currency) }}</strong>
+              <span *ngIf="quotation.baseCurrencyTotal != null">
+                In base currency: {{ formatMoney(quotation.baseCurrencyTotal, quotation.baseCurrency) }}
+              </span>
+              <span class="warning-text" *ngIf="quotation.missingExchangeRate">
+                {{ quotation.missingExchangeRateMessage }}
+              </span>
+            </td>
+            <td>{{ quotation.convertedOrderNumber || '-' }}</td>
+            <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+              <button type="button" class="edit-btn" *ngIf="quotation.status === 'Draft'" (click)="editQuotation(quotation)">Edit</button>
+              <button type="button" class="secondary-btn" *ngIf="canSend(quotation)" (click)="runAction(quotation, 'send')">Send</button>
+              <button type="button" class="approve-btn" *ngIf="canAcceptReject(quotation)" (click)="runAction(quotation, 'accept')">Accept</button>
+              <button type="button" class="reject-btn" *ngIf="canAcceptReject(quotation)" (click)="runAction(quotation, 'reject')">Reject</button>
+              <button type="button" class="convert-btn" *ngIf="canConvert(quotation)" (click)="runAction(quotation, 'convert')">Convert to order</button>
+              <button type="button" class="cancel-btn" *ngIf="canCancel(quotation)" (click)="runAction(quotation, 'cancel')">Cancel</button>
+            </td>
+          </tr>
+          <tr *ngIf="filteredQuotations.length === 0">
+            <td colspan="7" class="empty-state">No quotations found.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <section class="details-card" *ngIf="expandedQuotation as quotation">
+        <div class="section-heading">
+          <h2>{{ quotation.quotationNumber }}</h2>
+          <p>{{ quotation.customerName }} - {{ quotation.status }}</p>
+        </div>
+
+        <div class="detail-grid">
+          <span>Valid until: {{ formatDate(quotation.validUntil) }}</span>
+          <span>Sent: {{ formatDate(quotation.sentAt) }}</span>
+          <span>Accepted: {{ formatDate(quotation.acceptedAt) }}</span>
+          <span>Rejected: {{ formatDate(quotation.rejectedAt) }}</span>
+          <span *ngIf="quotation.rejectionReason">Reason: {{ quotation.rejectionReason }}</span>
+          <span *ngIf="quotation.convertedOrderNumber">Linked order: {{ quotation.convertedOrderNumber }}</span>
+        </div>
+
+        <table class="lines-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Quantity</th>
+              <th>Unit price</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of quotation.lineItems">
+              <td>
+                <strong>{{ line.itemName }}</strong>
+                <span>{{ getConvertedFromLabel(line) }}</span>
+              </td>
+              <td>{{ line.quantity }} {{ line.unit }}</td>
+              <td>{{ formatMoney(line.unitPrice, line.currency) }}</td>
+              <td>{{ formatMoney(line.lineTotal, line.currency) }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="notes-grid">
+          <div>
+            <strong>Notes</strong>
+            <p>{{ quotation.notes || '-' }}</p>
+          </div>
+          <div>
+            <strong>Terms</strong>
+            <p>{{ quotation.terms || '-' }}</p>
+          </div>
+        </div>
+        <app-collaboration-panel
+          entityType="quotation"
+          [entityId]="quotation.id"
+        ></app-collaboration-panel>
+    </section>
+  </ng-container>
+</div>

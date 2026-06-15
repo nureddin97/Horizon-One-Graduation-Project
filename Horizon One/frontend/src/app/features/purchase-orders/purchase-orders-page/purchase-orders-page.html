@@ -1,0 +1,883 @@
+<div class="purchase-orders-page">
+  <div class="page-header">
+    <div>
+      <h1>Purchase Orders</h1>
+      <p>Create material purchase orders and receive stock into inventory.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredPurchaseOrders.length === 0"
+        (click)="exportPurchaseOrders()"
+      >
+        Export CSV
+      </button>
+
+      <button
+        class="add-btn"
+        type="button"
+        *ngIf="canEditPurchaseOrders"
+        [class.cancel-toggle]="showAddForm"
+        (click)="toggleAddForm()"
+      >
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading purchase orders...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Purchasing workflow</h2>
+        <p>Create an order for materials, then receive only the quantities that arrived. Received quantities increase material stock.</p>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="reverseReceivingPurchaseOrder">
+      <div class="modal-card" appScrollIntoViewOnOpen>
+        <h2>Reverse purchase receiving</h2>
+        <p>
+          This will reduce stock from
+          {{ reverseReceivingPurchaseOrder.receivingLocationName || 'the receiving location' }}
+          and move received quantities back on the purchase order.
+        </p>
+
+        <div class="refund-summary">
+          <strong>{{ reverseReceivingPurchaseOrder.purchaseOrderNumber }}</strong>
+          <span>Receiving location: {{ reverseReceivingPurchaseOrder.receivingLocationName || '-' }}</span>
+          <span>Supplier: {{ reverseReceivingPurchaseOrder.supplierName }}</span>
+        </div>
+
+        <table class="nested-table">
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th>Received quantity</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let lineItem of getReceivedLineItems(reverseReceivingPurchaseOrder)">
+              <td>{{ lineItem.materialName }}</td>
+              <td>{{ formatQuantity(lineItem.receivedQuantity, lineItem.materialUnit) }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <label class="form-group">
+          <span>Reversal reason</span>
+          <input
+            type="text"
+            [(ngModel)]="reverseReceivingReason"
+            [ngModelOptions]="{ standalone: true }"
+          />
+        </label>
+
+        <div class="error-message" *ngIf="reverseReceivingError">
+          {{ reverseReceivingError }}
+        </div>
+
+        <div class="form-actions">
+          <button
+            class="delete-btn"
+            type="button"
+            [disabled]="reverseReceivingLoadingId === reverseReceivingPurchaseOrder.id"
+            (click)="reverseReceiving()"
+          >
+            {{ reverseReceivingLoadingId === reverseReceivingPurchaseOrder.id ? 'Reversing...' : 'Confirm reverse' }}
+          </button>
+          <button
+            class="cancel-btn"
+            type="button"
+            [disabled]="reverseReceivingLoadingId === reverseReceivingPurchaseOrder.id"
+            (click)="cancelReverseReceiving()"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <form
+      class="add-form-card"
+      *ngIf="showAddForm"
+      [formGroup]="purchaseOrderForm"
+      (ngSubmit)="savePurchaseOrder()"
+    >
+      <h2>{{ isEditMode ? 'Edit Purchase Order' : 'Add Purchase Order' }}</h2>
+
+      <div class="generated-order-note" *ngIf="!isEditMode">
+        The purchase order number will be added when you save.
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="supplierId">Supplier</label>
+          <select
+            id="supplierId"
+            formControlName="supplierId"
+            [class.invalid-field]="
+              purchaseOrderForm.get('supplierId')?.invalid &&
+              purchaseOrderForm.get('supplierId')?.touched
+            "
+          >
+            <option [ngValue]="null">Select supplier</option>
+            <option *ngFor="let supplier of suppliers" [ngValue]="supplier.id">
+              {{ supplier.name }}
+            </option>
+          </select>
+          <div
+            class="field-error"
+            *ngIf="
+              purchaseOrderForm.get('supplierId')?.hasError('required') &&
+              purchaseOrderForm.get('supplierId')?.touched
+            "
+          >
+            Supplier is required.
+          </div>
+          <p class="stock-note" *ngIf="getSelectedSupplierContext()">
+            {{ getSelectedSupplierContext() }}
+          </p>
+          <p class="error-message compact-message" *ngIf="getSelectedSupplierWarning()">
+            {{ getSelectedSupplierWarning() }}
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label for="orderDate">Order date</label>
+          <input
+            id="orderDate"
+            type="date"
+            formControlName="orderDate"
+            [class.invalid-field]="
+              purchaseOrderForm.get('orderDate')?.invalid &&
+              purchaseOrderForm.get('orderDate')?.touched
+            "
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="expectedDate">Expected date</label>
+          <input id="expectedDate" type="date" formControlName="expectedDate" />
+        </div>
+
+        <div class="form-group">
+          <label>Status</label>
+          <div class="readonly-field">
+            {{ getPurchaseOrderFormStatusLabel() }}
+          </div>
+          <p class="stock-note">
+            Save as draft, then submit for approval when it is ready.
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label for="currency">Currency</label>
+          <select id="currency" formControlName="currency">
+            <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+              {{ currency }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="receivingLocationId">Receiving location</label>
+          <select
+            id="receivingLocationId"
+            formControlName="receivingLocationId"
+            [attr.disabled]="isReceivingLocationLocked() ? true : null"
+          >
+            <option [ngValue]="null">Select location</option>
+            <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+              {{ location.name }}
+            </option>
+          </select>
+          <p class="stock-note">
+            {{ isReceivingLocationLocked() ? 'Receiving location is locked because receiving has started.' : 'This location is locked once receiving starts.' }}
+          </p>
+        </div>
+      </div>
+
+      <div class="form-group full-width">
+        <label for="notes">Notes</label>
+        <textarea id="notes" rows="3" formControlName="notes"></textarea>
+      </div>
+
+      <div class="items-builder-card" [formGroup]="lineItemForm">
+        <h3>Add Material</h3>
+
+        <div class="form-grid item-grid">
+          <div class="form-group">
+            <label for="materialItemId">Material</label>
+            <select
+              id="materialItemId"
+              formControlName="materialItemId"
+              [class.invalid-field]="
+                lineItemForm.get('materialItemId')?.invalid &&
+                lineItemForm.get('materialItemId')?.touched
+              "
+            >
+              <option [ngValue]="null">Select material</option>
+              <option *ngFor="let material of materials" [ngValue]="material.id">
+                {{ material.name }} - {{ material.sku }}
+              </option>
+            </select>
+            <p class="stock-note" *ngIf="!purchaseOrderForm.get('receivingLocationId')?.value">
+              Select receiving location to view stock status.
+            </p>
+            <p class="stock-note">Purchase orders use material items only.</p>
+            <p class="stock-note" *ngIf="getSelectedMaterial() as selectedMaterial">
+              Suggested quantity to buy:
+              {{ formatQuantity(selectedMaterial.suggestedPurchaseQuantity ?? 0, selectedMaterial.unit) }}
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="quantity">Quantity</label>
+            <input
+              id="quantity"
+              type="number"
+              [attr.min]="getQuantityStep(getSelectedMaterial()?.unit ?? null)"
+              [attr.step]="getQuantityStep(getSelectedMaterial()?.unit ?? null)"
+              [attr.inputmode]="getQuantityInputMode(getSelectedMaterial()?.unit ?? null)"
+              formControlName="quantity"
+              [class.invalid-field]="
+                lineItemForm.get('quantity')?.invalid && lineItemForm.get('quantity')?.touched
+              "
+            />
+            <div class="stock-note" *ngIf="selectedMaterialStock !== null">
+              Stock at selected receiving location:
+              {{ formatQuantity(selectedMaterialStock, getSelectedMaterial()?.unit ?? null) }}
+            </div>
+            <div class="stock-note" *ngIf="getSelectedMaterial() as selectedMaterial">
+              Quantity uses {{ selectedMaterial.unit }}.
+            </div>
+            <div class="stock-note" *ngIf="getSelectedMaterialBuyingNote()">
+              {{ getSelectedMaterialBuyingNote() }}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="unitPrice">Unit price</label>
+            <input
+              id="unitPrice"
+              type="number"
+              min="0.01"
+              step="0.01"
+              formControlName="unitPrice"
+              [class.invalid-field]="
+                lineItemForm.get('unitPrice')?.invalid &&
+                lineItemForm.get('unitPrice')?.touched
+              "
+            />
+            <div
+              class="field-error"
+              *ngIf="lineItemForm.get('unitPrice')?.invalid && lineItemForm.get('unitPrice')?.touched"
+            >
+              Enter a unit price greater than 0.
+            </div>
+          </div>
+
+          <div class="form-group add-item-action">
+            <button
+              class="secondary-btn"
+              type="button"
+              [disabled]="!canAddLineItem()"
+              (click)="addLineItem()"
+            >
+              Add Material
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="error-message" *ngIf="lineItemWarning">
+        {{ lineItemWarning }}
+      </div>
+
+      <div class="success-message" *ngIf="lineItemNotice">
+        {{ lineItemNotice }}
+      </div>
+
+      <div class="items-table-card" *ngIf="purchaseOrderLineItems.length > 0">
+        <h3>Current Materials</h3>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th>SKU</th>
+              <th>Quantity</th>
+              <th>Unit price</th>
+              <th>Line total</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr *ngFor="let lineItem of purchaseOrderLineItems; let i = index">
+              <td>{{ lineItem.materialName }}</td>
+              <td>{{ lineItem.sku }}</td>
+              <td>{{ formatQuantity(lineItem.quantity, lineItem.materialUnit) }}</td>
+              <td>
+                {{ formatMoney(lineItem.unitPrice, lineItem.currency) }}
+                <small *ngIf="formatConvertedFrom(lineItem.originalUnitPrice, lineItem.originalCurrency)">
+                  {{ formatConvertedFrom(lineItem.originalUnitPrice, lineItem.originalCurrency) }}
+                </small>
+              </td>
+              <td>{{ formatMoney(lineItem.lineTotal, lineItem.currency) }}</td>
+              <td>
+                <button class="remove-item-btn" type="button" (click)="removeLineItem(i)">
+                  Remove
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="order-total-box">
+          <strong>Total: {{ formatMoney(orderTotal, purchaseOrderCurrency) }}</strong>
+        </div>
+      </div>
+
+      <div class="success-message" *ngIf="receiveSuccess">
+        {{ receiveSuccess }}
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update' : 'Save' }}
+      </button>
+    </form>
+
+    <div class="error-box" *ngIf="deleteError">
+      {{ deleteError }}
+    </div>
+
+    <div class="success-message" *ngIf="receiveSuccess">
+      {{ receiveSuccess }}
+    </div>
+
+    <div class="success-message" *ngIf="approvalActionSuccess">
+      {{ approvalActionSuccess }}
+    </div>
+
+    <div class="approval-modal-backdrop" *ngIf="approvalActionPurchaseOrder">
+      <div class="approval-modal" appScrollIntoViewOnOpen>
+        <h2>{{ getApprovalActionTitle() }}</h2>
+        <p>{{ getApprovalActionMessage() }}</p>
+
+        <div class="approval-summary">
+          <strong>{{ approvalActionPurchaseOrder.purchaseOrderNumber }}</strong>
+          <span>{{ approvalActionPurchaseOrder.supplierName }}</span>
+          <span>Total: {{ formatMoney(approvalActionPurchaseOrder.totalAmount, approvalActionPurchaseOrder.currency) }}</span>
+          <span *ngIf="getApprovalStatusText(approvalActionPurchaseOrder)">
+            {{ getApprovalStatusText(approvalActionPurchaseOrder) }}
+          </span>
+        </div>
+
+        <label class="form-group" *ngIf="approvalAction === 'approve'">
+          <span>Approval note</span>
+          <textarea rows="3" [(ngModel)]="approvalNote" [ngModelOptions]="{ standalone: true }"></textarea>
+        </label>
+
+        <label class="form-group" *ngIf="approvalAction === 'reject'">
+          <span>Rejection reason</span>
+          <textarea rows="3" [(ngModel)]="rejectionReason" [ngModelOptions]="{ standalone: true }"></textarea>
+        </label>
+
+        <div class="error-message" *ngIf="approvalActionError">
+          {{ approvalActionError }}
+        </div>
+
+        <div class="form-actions">
+          <button
+            class="save-btn"
+            type="button"
+            [class.reject-action]="approvalAction === 'reject'"
+            [disabled]="approvalActionLoadingId === approvalActionPurchaseOrder.id"
+            (click)="confirmApprovalAction()"
+          >
+            {{ approvalActionLoadingId === approvalActionPurchaseOrder.id ? 'Saving...' : getApprovalActionButtonLabel() }}
+          </button>
+          <button class="cancel-btn" type="button" (click)="cancelApprovalAction()">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="approval-modal-backdrop" *ngIf="paymentPurchaseOrder">
+      <div class="approval-modal" appScrollIntoViewOnOpen>
+        <h2>Record payment</h2>
+        <p>Record the amount paid for this purchase order.</p>
+
+        <div class="approval-summary">
+          <strong>{{ paymentPurchaseOrder.purchaseOrderNumber }}</strong>
+          <span>{{ paymentPurchaseOrder.supplierName }}</span>
+          <span>Total: {{ formatMoney(paymentPurchaseOrder.totalAmount, paymentPurchaseOrder.currency) }}</span>
+          <span>Already paid: {{ formatMoney(getPurchaseOrderPaidAmount(paymentPurchaseOrder), paymentPurchaseOrder.currency) }}</span>
+          <span>Remaining: {{ formatMoney(getPurchaseOrderRemainingAmount(paymentPurchaseOrder), paymentPurchaseOrder.currency) }}</span>
+        </div>
+
+        <div class="details-table-card">
+          <h3>Ordered items</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Quantity</th>
+                <th>Line total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let lineItem of paymentPurchaseOrder.lineItems">
+                <td>{{ lineItem.materialName }}</td>
+                <td>{{ formatQuantity(lineItem.quantity, lineItem.materialUnit) }}</td>
+                <td>{{ formatMoney(lineItem.lineTotal, lineItem.currency || paymentPurchaseOrder.currency) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="form-grid payment-grid">
+          <label class="form-group">
+            <span>Payment amount</span>
+            <input type="number" min="0.01" step="0.01" [(ngModel)]="paymentAmount" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group">
+            <span>Currency</span>
+            <strong class="readonly-value">{{ paymentPurchaseOrder.currency || companyBaseCurrency }}</strong>
+          </label>
+          <label class="form-group">
+            <span>Payment date</span>
+            <input type="date" [(ngModel)]="paymentDate" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group">
+            <span>Payment method</span>
+            <input type="text" [(ngModel)]="paymentMethod" [ngModelOptions]="{ standalone: true }" />
+          </label>
+          <label class="form-group full-width">
+            <span>Note</span>
+            <textarea rows="3" [(ngModel)]="paymentNote" [ngModelOptions]="{ standalone: true }"></textarea>
+          </label>
+        </div>
+
+        <div class="error-message" *ngIf="paymentError">{{ paymentError }}</div>
+
+        <div class="form-actions">
+          <button class="save-btn" type="button" [disabled]="paymentLoadingId === paymentPurchaseOrder.id" (click)="recordPayment()">
+            {{ paymentLoadingId === paymentPurchaseOrder.id ? 'Recording...' : 'Confirm payment' }}
+          </button>
+          <button class="cancel-btn" type="button" (click)="cancelPaymentModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="approval-modal-backdrop" *ngIf="unpaidReceivingPurchaseOrder">
+      <div class="approval-modal" appScrollIntoViewOnOpen>
+        <h2>Receive before fully paid?</h2>
+        <p>This purchase order is not fully paid yet. You can continue receiving if this is expected.</p>
+        <div class="approval-summary">
+          <strong>{{ unpaidReceivingPurchaseOrder.purchaseOrderNumber }}</strong>
+          <span>Total required: {{ formatMoney(unpaidReceivingPurchaseOrder.totalAmount, unpaidReceivingPurchaseOrder.currency) }}</span>
+          <span>Already paid: {{ formatMoney(getPurchaseOrderPaidAmount(unpaidReceivingPurchaseOrder), unpaidReceivingPurchaseOrder.currency) }}</span>
+          <span>Remaining: {{ formatMoney(getPurchaseOrderRemainingAmount(unpaidReceivingPurchaseOrder), unpaidReceivingPurchaseOrder.currency) }}</span>
+          <span>Payment status: {{ getPurchaseOrderPaymentStatus(unpaidReceivingPurchaseOrder) }}</span>
+        </div>
+        <div class="form-actions">
+          <button class="save-btn" type="button" (click)="continueUnpaidReceiving()">Continue receiving</button>
+          <button class="cancel-btn" type="button" (click)="cancelUnpaidReceivingWarning()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search purchase orders..." [(ngModel)]="searchTerm" />
+
+      <select [(ngModel)]="selectedStatus">
+        <option *ngFor="let status of statusOptions" [ngValue]="status">
+          {{ status === 'All' ? 'All statuses' : status }}
+        </option>
+      </select>
+
+      <select [(ngModel)]="selectedLocationId">
+        <option value="All">All locations</option>
+        <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+
+      <span class="table-count">{{ filteredPurchaseOrders.length }} Purchase Orders</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Purchase order</th>
+            <th>Supplier</th>
+            <th>Order date</th>
+            <th>Expected date</th>
+            <th>Receiving Location</th>
+            <th>Status</th>
+            <th>Materials</th>
+            <th>Total</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let purchaseOrder of filteredPurchaseOrders; trackBy: trackPurchaseOrder">
+            <tr
+              class="clickable-detail-row"
+              [class.focused-row]="focusedPurchaseOrderId === purchaseOrder.id || expandedPurchaseOrderId === purchaseOrder.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedPurchaseOrderId === purchaseOrder.id"
+              (click)="toggleExpandedPurchaseOrder(purchaseOrder.id)"
+              (keydown.enter)="toggleExpandedPurchaseOrder(purchaseOrder.id)"
+              (keydown.space)="toggleExpandedPurchaseOrder(purchaseOrder.id); $event.preventDefault()"
+            >
+              <td>
+                <strong>{{ purchaseOrder.purchaseOrderNumber }}</strong>
+              </td>
+              <td>{{ purchaseOrder.supplierName }}</td>
+              <td>{{ purchaseOrder.orderDate }}</td>
+              <td>{{ purchaseOrder.expectedDate || '-' }}</td>
+              <td>{{ purchaseOrder.receivingLocationName || '-' }}</td>
+              <td>
+                <span class="status-badge" [class]="getStatusClass(purchaseOrder.status)">
+                  {{ purchaseOrder.status }}
+                </span>
+                <span class="payment-badge" *ngIf="shouldShowPaymentStatus(purchaseOrder)">
+                  {{ getPurchaseOrderPaymentStatus(purchaseOrder) }}
+                </span>
+              </td>
+              <td>{{ purchaseOrder.lineItems.length }}</td>
+              <td>
+                <strong>{{ formatMoney(purchaseOrder.totalAmount, purchaseOrder.currency) }}</strong>
+                <span
+                  class="item-description"
+                  *ngIf="
+                    purchaseOrder.baseCurrencyAmount &&
+                    purchaseOrder.baseCurrency !== purchaseOrder.currency
+                  "
+                >
+                  {{ formatMoney(purchaseOrder.baseCurrencyAmount, purchaseOrder.baseCurrency) }}
+                </span>
+                <span class="item-description" *ngIf="purchaseOrder.exchangeRateMissing">
+                  Rate missing
+                </span>
+              </td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canSubmitForApproval(purchaseOrder)"
+                  (click)="openApprovalAction(purchaseOrder, 'submit')"
+                >
+                  Submit for approval
+                </button>
+                <button
+                  class="save-btn compact-action"
+                  type="button"
+                  *ngIf="canApprovePurchaseOrder(purchaseOrder)"
+                  (click)="openApprovalAction(purchaseOrder, 'approve')"
+                >
+                  Approve
+                </button>
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canRejectPurchaseOrder(purchaseOrder)"
+                  (click)="openApprovalAction(purchaseOrder, 'reject')"
+                >
+                  Reject
+                </button>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canRevisePurchaseOrder(purchaseOrder)"
+                  (click)="openApprovalAction(purchaseOrder, 'reopen')"
+                >
+                  Revise
+                </button>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canMarkOrdered(purchaseOrder)"
+                  (click)="openApprovalAction(purchaseOrder, 'markOrdered')"
+                >
+                  Mark as ordered
+                </button>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canRecordPayment(purchaseOrder)"
+                  (click)="openPaymentModal(purchaseOrder)"
+                >
+                  Record payment
+                </button>
+                <button
+                  class="secondary-btn"
+                  type="button"
+                  *ngIf="canReceivePurchaseOrder(purchaseOrder)"
+                  [disabled]="receivingPurchaseOrderId === purchaseOrder.id"
+                  (click)="startReceivePurchaseOrder(purchaseOrder)"
+                >
+                  Receive stock
+                </button>
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canReverseReceiving(purchaseOrder)"
+                  [disabled]="reverseReceivingLoadingId === purchaseOrder.id"
+                  (click)="startReverseReceiving(purchaseOrder)"
+                >
+                  Reverse receiving
+                </button>
+                <button
+                  class="edit-btn"
+                  type="button"
+                  *ngIf="canEditPurchaseOrder(purchaseOrder)"
+                  (click)="startEdit(purchaseOrder)"
+                >
+                  Edit
+                </button>
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canDeletePurchaseOrder(purchaseOrder)"
+                  [disabled]="deletingPurchaseOrderId === purchaseOrder.id"
+                  (click)="deletePurchaseOrder(purchaseOrder)"
+                >
+                  {{ deletingPurchaseOrderId === purchaseOrder.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedPurchaseOrderId === purchaseOrder.id" class="details-row">
+              <td colspan="8">
+                <div class="details-panel">
+                  <div class="details-grid">
+                    <div class="detail-card">
+                      <span>Supplier</span>
+                      <strong>{{ purchaseOrder.supplierName }}</strong>
+                    </div>
+                    <div class="detail-card">
+                      <span>Created by</span>
+                      <strong>{{ getCreatedByUserName(purchaseOrder.createdByUserId) }}</strong>
+                    </div>
+                    <div class="detail-card">
+                      <span>Expected date</span>
+                      <strong>{{ formatDate(purchaseOrder.expectedDate) }}</strong>
+                    </div>
+                    <div class="detail-card">
+                      <span>Received date</span>
+                      <strong>{{ formatDateTime(purchaseOrder.receivedAt) }}</strong>
+                    </div>
+                    <div class="detail-card">
+                      <span>Received into</span>
+                      <strong>{{ purchaseOrder.receivingLocationName || 'Default location' }}</strong>
+                    </div>
+                    <div class="detail-card">
+                      <span>Payment status</span>
+                      <strong>{{ getPurchaseOrderPaymentStatus(purchaseOrder) }}</strong>
+                      <small>
+                        Paid {{ formatMoney(getPurchaseOrderPaidAmount(purchaseOrder), purchaseOrder.currency) }}
+                        / {{ formatMoney(purchaseOrder.totalAmount, purchaseOrder.currency) }}
+                      </small>
+                    </div>
+                    <div class="detail-card">
+                      <span>Submitted by</span>
+                      <strong>{{ purchaseOrder.submittedByName || '-' }}</strong>
+                      <small>{{ formatDateTime(purchaseOrder.submittedAt) }}</small>
+                    </div>
+                    <div class="detail-card">
+                      <span>Approved by</span>
+                      <strong>{{ purchaseOrder.approvedByName || '-' }}</strong>
+                      <small>{{ formatDateTime(purchaseOrder.approvedAt) }}</small>
+                    </div>
+                    <div class="detail-card" *ngIf="purchaseOrder.rejectedAt || purchaseOrder.rejectionReason">
+                      <span>Rejected by</span>
+                      <strong>{{ purchaseOrder.rejectedByName || '-' }}</strong>
+                      <small>{{ formatDateTime(purchaseOrder.rejectedAt) }}</small>
+                    </div>
+                  </div>
+
+                  <div class="notes-card" *ngIf="purchaseOrder.notes">
+                    <strong>Notes</strong>
+                    <p>{{ purchaseOrder.notes }}</p>
+                  </div>
+
+                  <div class="notes-card" *ngIf="purchaseOrder.approvalNote">
+                    <strong>Approval note</strong>
+                    <p>{{ purchaseOrder.approvalNote }}</p>
+                  </div>
+
+                  <div class="notes-card" *ngIf="purchaseOrder.rejectionReason">
+                    <strong>Rejection reason</strong>
+                    <p>{{ purchaseOrder.rejectionReason }}</p>
+                  </div>
+
+                  <div class="details-table-card" *ngIf="purchaseOrder.approvalHistory?.length">
+                    <h3>Approval history</h3>
+                    <div class="approval-history-list">
+                      <div
+                        class="approval-history-item"
+                        *ngFor="let history of purchaseOrder.approvalHistory"
+                      >
+                        <strong>{{ history.action }}</strong>
+                        <span>{{ history.userName }} - {{ formatDateTime(history.createdAt) }}</span>
+                        <p *ngIf="history.note">{{ history.note }}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="details-table-card">
+                    <h3>Receiving summary</h3>
+
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Material</th>
+                          <th>SKU</th>
+                          <th>Ordered</th>
+                          <th>Already received</th>
+                          <th>Unit price</th>
+                          <th>Line total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let lineItem of purchaseOrder.lineItems">
+                          <td>{{ lineItem.materialName }}</td>
+                          <td>{{ lineItem.sku }}</td>
+                          <td>{{ formatQuantity(lineItem.quantity, lineItem.materialUnit) }}</td>
+                          <td>
+                            {{ formatQuantity(lineItem.receivedQuantity, lineItem.materialUnit) }}
+                          </td>
+                          <td>
+                            {{ formatMoney(lineItem.unitPrice, lineItem.currency || purchaseOrder.currency) }}
+                            <small *ngIf="formatConvertedFrom(lineItem.originalUnitPrice, lineItem.originalCurrency)">
+                              {{ formatConvertedFrom(lineItem.originalUnitPrice, lineItem.originalCurrency) }}
+                            </small>
+                          </td>
+                          <td>{{ formatMoney(lineItem.lineTotal, lineItem.currency || purchaseOrder.currency) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div
+                    class="details-table-card receive-panel"
+                    *ngIf="canReceivePurchaseOrder(purchaseOrder) && isReceiveFormOpen(purchaseOrder)"
+                  >
+                    <h3>Receive stock</h3>
+                    <p class="stock-note">
+                      Enter what arrived now. Material stock will increase after you save.
+                    </p>
+
+                    <p class="stock-note">
+                      Receive into:
+                      <strong>{{ purchaseOrder.receivingLocationName || 'the purchase order receiving location' }}</strong>
+                    </p>
+
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Material</th>
+                          <th>Ordered</th>
+                          <th>Received so far</th>
+                          <th>Remaining</th>
+                          <th>Receive now</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let lineItem of purchaseOrder.lineItems">
+                          <td>{{ lineItem.materialName }}</td>
+                          <td>{{ formatQuantity(lineItem.quantity, lineItem.materialUnit) }}</td>
+                          <td>
+                            {{ formatQuantity(lineItem.receivedQuantity, lineItem.materialUnit) }}
+                          </td>
+                          <td>{{ formatQuantity(getRemainingQuantity(lineItem), lineItem.materialUnit) }}</td>
+                          <td>
+                            <input
+                              type="number"
+                              min="0"
+                              [attr.step]="getQuantityStep(lineItem.materialUnit)"
+                              [attr.inputmode]="getQuantityInputMode(lineItem.materialUnit)"
+                              [max]="getRemainingQuantity(lineItem)"
+                              [(ngModel)]="receiveLineQuantities[lineItem.materialItemId]"
+                              [ngModelOptions]="{ standalone: true }"
+                              [disabled]="getRemainingQuantity(lineItem) <= 0"
+                            />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div class="error-message" *ngIf="receiveError">
+                      {{ receiveError }}
+                    </div>
+
+                    <div class="form-actions">
+                      <button
+                        class="save-btn"
+                        type="button"
+                        [disabled]="receivingPurchaseOrderId === purchaseOrder.id"
+                        (click)="receivePurchaseOrder(purchaseOrder)"
+                      >
+                        {{ receivingPurchaseOrderId === purchaseOrder.id ? 'Receiving...' : 'Receive selected stock' }}
+                      </button>
+                      <button class="cancel-btn" type="button" (click)="cancelReceivePurchaseOrder()">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="details-table-card">
+                    <h3>Recent Activity</h3>
+                    <app-activity-list
+                      [activities]="getPurchaseOrderActivity(purchaseOrder.id)"
+                      [isLoading]="loadingActivityPurchaseOrderIds.has(purchaseOrder.id)"
+                      [compact]="true"
+                      emptyMessage="No recent activity for this purchase order yet."
+                    ></app-activity-list>
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="purchaseOrder"
+                    [entityId]="purchaseOrder.id"
+                    [showProofUpload]="
+                      purchaseOrder.status === 'Received' ||
+                      purchaseOrder.status === 'Partially Received'
+                    "
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredPurchaseOrders.length === 0">
+            <td colspan="9" class="empty-state">
+              No purchase orders yet. Add one when materials need to be ordered.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

@@ -1,0 +1,317 @@
+<section class="page-shell company-settings-page">
+  <div class="page-header">
+    <div>
+      <h1>Company settings</h1>
+      <p>Review company details and subscription status for this workspace.</p>
+    </div>
+  </div>
+
+  <div class="info-panel" *ngIf="company">
+    <div>
+      <span>Subscription plan</span>
+      <strong>{{ company.subscriptionPlan }}</strong>
+    </div>
+    <div>
+      <span>Subscription status</span>
+      <strong>{{ company.subscriptionStatus }}</strong>
+    </div>
+    <div>
+      <span>Workspace status</span>
+      <strong>{{ company.status }}</strong>
+    </div>
+    <div>
+      <span>Base currency</span>
+      <strong>{{ company.baseCurrency || 'TRY' }}</strong>
+    </div>
+  </div>
+
+  <div class="content-card" *ngIf="company">
+    <h2>Workspace access</h2>
+    <p>{{ workspaceStatusMessage }}</p>
+  </div>
+
+  <div class="error-message" *ngIf="pageError">{{ pageError }}</div>
+  <div class="success-message" *ngIf="pageMessage">{{ pageMessage }}</div>
+
+  <form
+    class="content-card"
+    (ngSubmit)="saveCompany()"
+    *ngIf="!isLoading && canManageCompany"
+  >
+    <div class="form-grid">
+      <label>
+        <span>Company name</span>
+        <input name="companyName" [(ngModel)]="name" />
+      </label>
+
+      <label>
+        <span>Workspace code</span>
+        <input name="workspaceCode" [(ngModel)]="slug" />
+      </label>
+
+      <label>
+        <span>Base currency</span>
+        <select name="baseCurrency" [(ngModel)]="baseCurrency">
+          <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+            {{ currency }}
+          </option>
+        </select>
+      </label>
+    </div>
+
+    <button type="submit" [disabled]="isSaving">
+      {{ isSaving ? 'Saving...' : 'Save company' }}
+    </button>
+  </form>
+
+  <div class="content-card" *ngIf="!isLoading && !canManageCompany">
+    <h2>Company details</h2>
+    <p>Ask a workspace admin to make changes to company settings.</p>
+  </div>
+
+  <section class="content-card" *ngIf="!isLoading && canReadCustomerLabels">
+    <div class="section-heading">
+      <div>
+        <h2>Customer labels</h2>
+        <p>{{ canManageCustomerLabels ? 'Manage reusable CRM labels for this company.' : 'Review reusable CRM labels for this company.' }}</p>
+      </div>
+    </div>
+
+    <form class="form-grid label-form" (ngSubmit)="saveCustomerLabel()" *ngIf="canManageCustomerLabels">
+      <label>
+        <span>Label text</span>
+        <input name="customerLabelText" [(ngModel)]="labelForm.label" placeholder="VIP, Wholesale..." />
+      </label>
+
+      <label>
+        <span>Color</span>
+        <input name="customerLabelColor" type="color" [(ngModel)]="labelForm.color" />
+      </label>
+
+      <button type="submit" [disabled]="isSavingLabel">
+        {{ isSavingLabel ? 'Saving...' : 'Save label' }}
+      </button>
+    </form>
+
+    <div class="table-wrapper" *ngIf="customerLabels.length; else noCustomerLabels">
+      <table>
+        <thead>
+          <tr>
+            <th>Label</th>
+            <th>Color</th>
+            <th>Usage</th>
+            <th *ngIf="canManageCustomerLabels">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let label of customerLabels">
+            <td>
+              <span class="label-badge" [style.background]="label.color">{{ label.label }}</span>
+              <span class="legacy-label" *ngIf="label.legacy">Legacy</span>
+            </td>
+            <td>
+              <span class="color-preview" [style.background]="label.color"></span>
+              {{ label.color }}
+            </td>
+            <td>{{ label.usageCount || 0 }}</td>
+            <td *ngIf="canManageCustomerLabels">
+              <button type="button" class="danger-button" (click)="requestDeleteCustomerLabel(label)">
+                Delete
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <ng-template #noCustomerLabels>
+      <p class="empty-state">No customer labels added yet.</p>
+    </ng-template>
+  </section>
+
+  <section class="content-card" *ngIf="!isLoading && canReadLocationLabels">
+    <div class="section-heading">
+      <div>
+        <h2>Location labels</h2>
+        <p>{{ canManageLocationLabels ? 'Organize stock and production locations with descriptive labels.' : 'Review stock and production location labels.' }}</p>
+      </div>
+    </div>
+
+    <form class="form-grid label-form" (ngSubmit)="saveLocationLabel()" *ngIf="canManageLocationLabels">
+      <label>
+        <span>Label text</span>
+        <input name="locationLabelText" [(ngModel)]="locationLabelForm.label" placeholder="Warehouse, Workshop..." />
+      </label>
+
+      <label>
+        <span>Color</span>
+        <input name="locationLabelColor" type="color" [(ngModel)]="locationLabelForm.color" />
+      </label>
+
+      <button type="submit" [disabled]="isSavingLocationLabel">
+        {{ isSavingLocationLabel ? 'Saving...' : 'Save label' }}
+      </button>
+    </form>
+
+    <div class="table-wrapper" *ngIf="locationLabels.length; else noLocationLabels">
+      <table>
+        <thead>
+          <tr>
+            <th>Label</th>
+            <th>Color</th>
+            <th>Usage</th>
+            <th *ngIf="canManageLocationLabels">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let label of locationLabels">
+            <td>
+              <span class="label-badge" [style.background]="label.color">{{ label.label }}</span>
+              <span class="legacy-label" *ngIf="label.legacy">Legacy</span>
+            </td>
+            <td>
+              <span class="color-preview" [style.background]="label.color"></span>
+              {{ label.color }}
+            </td>
+            <td>{{ label.usageCount || 0 }}</td>
+            <td *ngIf="canManageLocationLabels">
+              <button type="button" class="danger-button" (click)="requestDeleteLocationLabel(label)">
+                Delete
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <ng-template #noLocationLabels>
+      <p class="empty-state">No location labels added yet.</p>
+    </ng-template>
+  </section>
+
+  <section class="content-card" *ngIf="!isLoading && canManageExchangeRates">
+    <div class="section-heading">
+      <div>
+        <h2>Exchange rates</h2>
+        <p>Add manual rates for totals in the company base currency.</p>
+      </div>
+    </div>
+
+    <form class="form-grid" (ngSubmit)="saveExchangeRate()">
+      <label>
+        <span>From currency</span>
+        <select name="fromCurrency" [(ngModel)]="rateForm.fromCurrency">
+          <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+            {{ currency }}
+          </option>
+        </select>
+      </label>
+
+      <label>
+        <span>To currency</span>
+        <select name="toCurrency" [(ngModel)]="rateForm.toCurrency">
+          <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+            {{ currency }}
+          </option>
+        </select>
+      </label>
+
+      <label>
+        <span>Exchange rate</span>
+        <input
+          name="rate"
+          type="number"
+          min="0.000001"
+          step="0.000001"
+          [(ngModel)]="rateForm.rate"
+        />
+      </label>
+
+      <label>
+        <span>Effective date</span>
+        <input name="effectiveDate" type="date" [(ngModel)]="rateForm.effectiveDate" />
+      </label>
+
+      <label>
+        <span>Source</span>
+        <input name="source" [(ngModel)]="rateForm.source" />
+      </label>
+
+      <button type="submit" [disabled]="isSavingRate">
+        {{ isSavingRate ? 'Saving...' : 'Save exchange rate' }}
+      </button>
+    </form>
+
+    <div class="table-wrapper" *ngIf="exchangeRates.length; else noRates">
+      <table>
+        <thead>
+          <tr>
+            <th>From</th>
+            <th>To</th>
+            <th>Rate</th>
+            <th>Effective date</th>
+            <th>Source</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let rate of exchangeRates">
+            <td>{{ rate.fromCurrency }}</td>
+            <td>{{ rate.toCurrency }}</td>
+            <td>{{ rate.rate }}</td>
+            <td>{{ rate.effectiveDate }}</td>
+            <td>{{ rate.source || 'Manual' }}</td>
+            <td>
+              <button type="button" class="danger-button" (click)="deleteExchangeRate(rate)">
+                Delete
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <ng-template #noRates>
+      <p class="empty-state">No exchange rates added yet.</p>
+    </ng-template>
+  </section>
+
+  <div class="modal-backdrop" *ngIf="labelToDelete">
+    <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="deleteLabelTitle">
+      <h2 id="deleteLabelTitle">Delete customer label</h2>
+      <p>
+        {{ labelToDelete.label }} is used by {{ labelToDelete.usageCount || 0 }} customer(s).
+        Confirming will remove this label from those customers and delete the label setting.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" (click)="closeDeleteLabelModal()" [disabled]="isDeletingLabel">
+          Keep label
+        </button>
+        <button type="button" class="danger-button" (click)="confirmDeleteCustomerLabel()" [disabled]="isDeletingLabel">
+          {{ isDeletingLabel ? 'Deleting...' : 'Remove and delete' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="locationLabelToDelete">
+    <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="deleteLocationLabelTitle">
+      <h2 id="deleteLocationLabelTitle">Delete location label</h2>
+      <p>
+        {{ locationLabelToDelete.label }} is used by {{ locationLabelToDelete.usageCount || 0 }} location(s).
+        Confirming will remove this label from those locations and delete the label setting.
+      </p>
+      <p>
+        Location labels are descriptive only; removing this label does not delete or restrict any location.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" (click)="closeDeleteLocationLabelModal()" [disabled]="isDeletingLocationLabel">
+          Keep label
+        </button>
+        <button type="button" class="danger-button" (click)="confirmDeleteLocationLabel()" [disabled]="isDeletingLocationLabel">
+          {{ isDeletingLocationLabel ? 'Deleting...' : 'Remove and delete' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,282 @@
+.reports-page {
+  color: var(--ho-text);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.page-header {
+  align-items: flex-start;
+  background: linear-gradient(135deg, rgba(33, 42, 71, 0.98), rgba(27, 120, 127, 0.94));
+  border-radius: var(--ho-radius);
+  box-shadow: var(--ho-shadow);
+  color: #fff;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 24px;
+}
+
+.page-header h1,
+.section-heading-row h2 {
+  margin: 0;
+}
+
+.page-header h1 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.page-header p,
+.section-heading-row p,
+.cell-subtext {
+  color: var(--ho-muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.page-header p {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.page-header-actions,
+.report-tabs {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-card,
+.summary-card,
+.table-card,
+.currency-note {
+  background: #fff;
+  border: 1px solid var(--ho-border);
+  border-radius: 8px;
+  box-shadow: var(--ho-shadow-soft);
+}
+
+.filter-card {
+  padding: 12px;
+}
+
+.table-card {
+  overflow-x: auto;
+}
+
+.section-heading-row {
+  border-bottom: 1px solid #e6edf5;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+}
+
+.section-heading-row h2 {
+  color: #223047;
+  font-size: 15px;
+}
+
+.form-grid,
+.summary-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.form-group label {
+  color: #475467;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+input,
+select {
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+.add-btn,
+.report-tabs button {
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 750;
+  min-height: 32px;
+  padding: 6px 10px;
+}
+
+.add-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.add-btn,
+.report-tabs button.active {
+  background: var(--ho-primary);
+  border: 1px solid var(--ho-primary);
+  color: #fff;
+}
+
+.report-tabs button {
+  background: #fff;
+  border: 1px solid var(--ho-border);
+  color: var(--ho-primary);
+}
+
+.summary-card {
+  padding: 12px;
+}
+
+.summary-card h3 {
+  color: #475467;
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+
+.summary-card p {
+  color: #212a47;
+  font-size: 22px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.summary-card span,
+.summary-card strong,
+.currency-note {
+  font-size: 12px;
+}
+
+.summary-card span {
+  color: var(--ho-muted);
+  display: block;
+  margin-top: 5px;
+}
+
+.summary-card strong {
+  color: var(--ho-danger);
+  display: block;
+  margin-top: 5px;
+}
+
+.currency-note {
+  align-items: center;
+  color: var(--ho-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+}
+
+.currency-note strong {
+  color: var(--ho-danger);
+}
+
+.success-message,
+.loading-box,
+.error-box,
+.warning-box,
+.empty-state {
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+.success-message {
+  background: #effaf4;
+  border: 1px solid #b9dfc8;
+  color: #24613c;
+  margin-top: 10px;
+}
+
+.loading-box,
+.empty-state {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  color: var(--ho-muted);
+}
+
+.error-box {
+  align-items: center;
+  background: #fff1f1;
+  border: 1px solid #efb6b6;
+  color: #9f1f1f;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.warning-box {
+  background: #fff7e6;
+  border: 1px solid #ffd89a;
+  color: #8a4a05;
+  display: grid;
+  gap: 4px;
+}
+
+.retry-btn {
+  background: #fff;
+  border: 1px solid #efb6b6;
+  border-radius: 8px;
+  color: #9f1f1f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 9px;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+thead {
+  background: #f5f7fa;
+}
+
+th,
+td {
+  border-bottom: 1px solid #edf0f5;
+  font-size: 12px;
+  padding: 7px 9px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+th {
+  color: #475467;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+td strong {
+  display: block;
+  font-weight: 800;
+}
+
+.status-badge {
+  background: #f3f4f6;
+  border-radius: 8px;
+  color: #374151;
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 7px;
+}

@@ -1,0 +1,399 @@
+.stock-locations-page {
+  color: var(--ho-text);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.page-header {
+  align-items: flex-start;
+  background: linear-gradient(135deg, rgba(33, 42, 71, 0.98), rgba(27, 120, 127, 0.94));
+  border-radius: var(--ho-radius);
+  box-shadow: var(--ho-shadow);
+  color: #fff;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 24px;
+}
+
+.page-header h1,
+.section-heading-row h2 {
+  margin: 0;
+}
+
+.page-header h1 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.page-header p,
+.section-heading-row p,
+.cell-subtext {
+  color: var(--ho-muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.page-header p {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.page-header-actions,
+.form-actions,
+.toolbar {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.add-form-card,
+.table-card {
+  background: #fff;
+  border: 1px solid var(--ho-border);
+  border-radius: 8px;
+  box-shadow: var(--ho-shadow-soft);
+  margin-bottom: 8px;
+  padding: 12px;
+}
+
+.table-card {
+  overflow-x: auto;
+}
+
+.section-heading-row {
+  border-bottom: 1px solid #e6edf5;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+}
+
+.section-heading-row h2 {
+  color: #223047;
+  font-size: 15px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 7px;
+}
+
+.form-group label,
+.checkbox-field span {
+  color: #475467;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+input,
+select,
+textarea {
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  color: var(--ho-text);
+  font: inherit;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+.toolbar {
+  border-bottom: 1px solid #edf0f5;
+  flex-wrap: wrap;
+  margin: -4px -4px 8px;
+  padding: 4px 4px 10px;
+}
+
+.toolbar input {
+  flex: 1 1 260px;
+}
+
+.label-picker,
+.label-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.label-option {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 999px;
+  color: #223047;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 750;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+
+.label-option.selected {
+  background: #f8fafc;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.label-dot {
+  border-radius: 999px;
+  height: 9px;
+  width: 9px;
+}
+
+.label-badge {
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 5px 8px;
+}
+
+.full-width {
+  grid-column: 1 / -1;
+}
+
+.checkbox-field {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.checkbox-field input {
+  accent-color: var(--ho-secondary);
+  min-height: 0;
+  padding: 0;
+}
+
+.add-btn,
+.save-btn,
+.cancel-btn,
+.edit-btn,
+.delete-btn {
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 750;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+.add-btn,
+.save-btn {
+  background: var(--ho-primary);
+  border: 1px solid var(--ho-primary);
+  color: #fff;
+  font-size: 12px;
+  min-height: 32px;
+}
+
+.cancel-btn,
+.edit-btn {
+  background: #fff;
+  border: 1px solid var(--ho-border);
+  color: var(--ho-primary);
+}
+
+.delete-btn {
+  background: #fff1f1;
+  border: 1px solid #f3b7b7;
+  color: var(--ho-danger);
+}
+
+.delete-btn:hover:not(:disabled) {
+  background: var(--ho-danger);
+  color: #fff;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+thead {
+  background: #f5f7fa;
+}
+
+th,
+td {
+  border-bottom: 1px solid #edf0f5;
+  font-size: 12px;
+  padding: 7px 9px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+th {
+  color: #475467;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+tbody tr {
+  height: 44px;
+}
+
+tbody tr.location-row {
+  cursor: pointer;
+}
+
+tbody tr.location-row:hover,
+tbody tr.location-row:focus,
+tbody tr.expanded-row {
+  background: #f8fbfd;
+  outline: none;
+}
+
+tbody tr.expanded-row td {
+  border-bottom-color: #d9e7f2;
+}
+
+td strong {
+  display: block;
+  font-weight: 800;
+}
+
+.actions-column,
+.actions-cell {
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}
+
+.actions-cell button + button {
+  margin-left: 5px;
+}
+
+.status-badge,
+.row-badge {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 7px;
+}
+
+.status-badge.active,
+.default-badge,
+.success-message {
+  background: #effaf4;
+  border-color: #b9dfc8;
+  color: #24613c;
+}
+
+.status-badge.inactive,
+.error-box,
+.error-message {
+  background: #fff1f1;
+  border-color: #efb6b6;
+  color: #9f1f1f;
+}
+
+.success-message,
+.loading-box,
+.error-box,
+.error-message,
+.empty-state {
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+.loading-box,
+.empty-state {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  color: var(--ho-muted);
+}
+
+.empty-state {
+  border-style: dashed;
+  text-align: center;
+}
+
+.details-row td {
+  background: #fbfdff;
+  padding: 0;
+}
+
+.location-details-box {
+  border-top: 1px solid #d9e7f2;
+  padding: 14px;
+}
+
+.details-header {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.details-header h3 {
+  color: #223047;
+  font-size: 15px;
+  margin: 0;
+}
+
+.details-header p {
+  color: var(--ho-muted);
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+
+.details-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.details-grid > div {
+  background: #fff;
+  border: 1px solid #e5ebf1;
+  border-radius: 8px;
+  padding: 9px 10px;
+}
+
+.details-wide {
+  grid-column: 1 / -1;
+}
+
+.detail-label {
+  color: #667085;
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.details-grid strong {
+  color: #223047;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.details-labels {
+  min-height: 22px;
+}

@@ -1,0 +1,1571 @@
+<div class="production-jobs-page">
+  <div class="page-header">
+    <div>
+      <h1>Production Jobs</h1>
+      <p>Track production readiness, material needs, finished stock, and linked tasks.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredProductionJobs.length === 0 || isExporting"
+        (click)="exportProductionJobs()"
+      >
+        {{ isExporting ? 'Preparing export...' : 'Export CSV' }}
+      </button>
+
+      <button class="add-btn" *ngIf="canCreateProductionJobs" [class.cancel-toggle]="showAddForm" (click)="toggleAddForm()">
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading production jobs...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Production workflow</h2>
+        <p>Completing production uses required materials and adds finished products to stock. Reopening reverses those stock changes.</p>
+      </div>
+    </div>
+
+    <form
+      class="add-form-card"
+      *ngIf="showAddForm"
+      [formGroup]="productionJobForm"
+      (ngSubmit)="saveProductionJob()"
+    >
+      <h2>Add Production Job</h2>
+
+      <div class="generated-job-note">
+        The job number and starting status will be added when you save.
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group full-width">
+          <label>Production mode</label>
+          <div class="mode-toggle">
+            <button
+              type="button"
+              [class.active]="connectionMode === 'Internal'"
+              (click)="setConnectionMode('Internal')"
+            >
+              Internal production
+            </button>
+            <button
+              type="button"
+              [class.active]="connectionMode === 'Orders'"
+              (click)="setConnectionMode('Orders')"
+            >
+              Production for orders
+            </button>
+          </div>
+          <p>
+            {{
+              connectionMode === 'Internal'
+                ? 'Make products for stock or internal needs.'
+                : 'Select one or more orders and produce only their remaining items.'
+            }}
+          </p>
+        </div>
+
+        <div class="form-group full-width" *ngIf="connectionMode === 'Orders'">
+          <label for="orderSearch">Related orders</label>
+          <input
+            id="orderSearch"
+            type="search"
+            placeholder="Search orders"
+            [(ngModel)]="orderSearch"
+            [ngModelOptions]="{ standalone: true }"
+          />
+          <div class="search-select-options inline-options">
+            <button
+              type="button"
+              class="search-select-option"
+              *ngFor="let order of getAvailableOrderOptions(false)"
+              (click)="addSelectedOrder(order, false)"
+            >
+              <span>{{ order.orderNumber }} - {{ order.customerName }}</span>
+              <small>{{ getOrderOptionDescription(order, false) }}</small>
+            </button>
+          </div>
+          <div class="search-select-empty" *ngIf="getAvailableOrderOptions(false).length === 0">
+            No orders with remaining production items found.
+          </div>
+          <div class="selected-order-list" *ngIf="getSelectedOrders(false).length > 0">
+            <span class="selected-order-chip" *ngFor="let order of getSelectedOrders(false)">
+              <strong>{{ order.orderNumber }}</strong>
+              <small>{{ order.customerName }}</small>
+              <button type="button" (click)="removeSelectedOrder(order.id, false)">Remove</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="startDate">Start Date</label>
+          <input
+            id="startDate"
+            type="date"
+            formControlName="startDate"
+            [class.invalid-field]="
+              productionJobForm.get('startDate')?.invalid &&
+              productionJobForm.get('startDate')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              productionJobForm.get('startDate')?.hasError('required') &&
+              productionJobForm.get('startDate')?.touched
+            "
+          >
+            Start date is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="dueDate">Due Date</label>
+          <input
+            id="dueDate"
+            type="date"
+            formControlName="dueDate"
+            [class.invalid-field]="
+              productionJobForm.get('dueDate')?.invalid && productionJobForm.get('dueDate')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              productionJobForm.get('dueDate')?.hasError('required') &&
+              productionJobForm.get('dueDate')?.touched
+            "
+          >
+            Due date is required.
+          </div>
+        </div>
+
+        <div class="form-group full-width">
+          <label for="materialSourceLocationId">Production location</label>
+          <select
+            id="materialSourceLocationId"
+            formControlName="materialSourceLocationId"
+            [attr.disabled]="isProductionLocationLocked(false) ? true : null"
+          >
+            <option [ngValue]="null">Default location</option>
+            <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+              {{ location.name }}{{ location.isDefault ? ' (default)' : '' }}
+            </option>
+          </select>
+          <p>{{ getProductionLocationLockMessage(false) }}</p>
+        </div>
+
+        <div class="form-group full-width">
+          <label for="notes">Notes</label>
+          <textarea
+            id="notes"
+            rows="4"
+            formControlName="notes"
+            placeholder="Optional notes..."
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="output-lines-card">
+        <div class="section-heading-row">
+          <div>
+            <h3>Produced items</h3>
+            <p>Items selected here are what this production job will add to stock.</p>
+          </div>
+          <span class="status-badge pending" *ngIf="outputLines.length === 0">No produced items added yet</span>
+        </div>
+
+        <div class="order-output-picker" *ngIf="connectionMode === 'Orders'; else internalOutputPicker">
+          <table class="details-table output-lines-table" *ngIf="getSelectedOrderRemainingLines(false).length > 0; else noOrderRemainingItems">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Product</th>
+                <th>Ordered</th>
+                <th>Assigned to production</th>
+                <th>Remaining</th>
+                <th>Quantity to include</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let line of getSelectedOrderRemainingLines(false)">
+                <td>
+                  <strong>{{ line.order.orderNumber }}</strong>
+                  <span class="detail-subtext">{{ line.order.customerName }}</span>
+                </td>
+                <td>
+                  <strong>{{ line.productName }}</strong>
+                  <span class="detail-subtext">{{ line.sku }}</span>
+                </td>
+                <td>{{ formatQuantity(line.orderedQuantity, line.unit) }}</td>
+                <td>{{ formatQuantity(line.assignedQuantity + line.currentAllocation, line.unit) }}</td>
+                <td>{{ formatQuantity(line.remainingQuantity, line.unit) }}</td>
+                <td>
+                  <input
+                    #orderOutputQuantity
+                    type="number"
+                    [attr.step]="getQuantityStep(line.unit)"
+                    [attr.inputmode]="getQuantityInputMode(line.unit)"
+                    [attr.max]="line.remainingQuantity"
+                    [value]="line.remainingQuantity"
+                    min="0.000001"
+                  />
+                </td>
+                <td>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    [disabled]="line.remainingQuantity <= 0"
+                    (click)="addOrderAllocatedOutput(line, orderOutputQuantity.value, false)"
+                  >
+                    Include
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <ng-template #noOrderRemainingItems>
+            <div class="empty-state materials-empty">
+              All selected order items are already assigned to production.
+            </div>
+          </ng-template>
+        </div>
+
+        <ng-template #internalOutputPicker>
+        <div class="form-grid output-line-grid">
+          <div class="form-group">
+            <label for="outputProduct">Product</label>
+            <select id="outputProduct" [(ngModel)]="outputProductId" [ngModelOptions]="{ standalone: true }">
+              <option [ngValue]="null">Choose product</option>
+              <option *ngFor="let product of products" [ngValue]="product.id">
+                {{ product.name }} - {{ product.sku }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="outputQuantity">Quantity to produce</label>
+            <input
+              id="outputQuantity"
+              type="number"
+              [(ngModel)]="outputQuantity"
+              [ngModelOptions]="{ standalone: true }"
+              [attr.step]="getOutputQuantityStep(outputProductId)"
+              [attr.inputmode]="getOutputQuantityInputMode(outputProductId)"
+              min="0.000001"
+            />
+          </div>
+
+          <div class="form-group add-output-action">
+            <button class="add-btn" type="button" (click)="addOutputLine(false)">Add produced item</button>
+          </div>
+        </div>
+        </ng-template>
+
+        <table class="details-table output-lines-table" *ngIf="outputLines.length > 0">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Quantity to produce</th>
+              <th>Order allocation</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of outputLines; let i = index">
+              <td>
+                <strong>{{ line.itemName }}</strong>
+                <span class="detail-subtext">{{ line.sku }}</span>
+              </td>
+              <td>{{ formatQuantity(line.quantity, line.unit) }}</td>
+              <td>{{ getAllocationLabel(line) }}</td>
+              <td>
+                <button class="delete-btn" type="button" (click)="removeOutputLine(i, false)">Remove</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn approve-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save Production Job' }}
+      </button>
+    </form>
+
+    <form
+      class="add-form-card"
+      *ngIf="editingJob as job"
+      [formGroup]="editProductionJobForm"
+      (ngSubmit)="saveProductionJobChanges()"
+    >
+      <h2>Edit Production Job</h2>
+
+      <div class="generated-job-note">
+        Production mode cannot be changed after the job is created.
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group full-width">
+          <label>Production mode</label>
+          <div class="readonly-field">{{ getProductionModeLabel(job) }}</div>
+          <p>Production mode cannot be changed after the job is created.</p>
+        </div>
+
+        <div class="form-group full-width" *ngIf="editConnectionMode === 'Orders'">
+          <label for="editOrderSearch">Related orders</label>
+          <input
+            id="editOrderSearch"
+            type="search"
+            placeholder="Search orders"
+            [(ngModel)]="editOrderSearch"
+            [ngModelOptions]="{ standalone: true }"
+          />
+          <div class="search-select-options inline-options">
+            <button
+              type="button"
+              class="search-select-option"
+              *ngFor="let order of getAvailableOrderOptions(true)"
+              (click)="addSelectedOrder(order, true)"
+            >
+              <span>{{ order.orderNumber }} - {{ order.customerName }}</span>
+              <small>{{ getOrderOptionDescription(order, true) }}</small>
+            </button>
+          </div>
+          <div class="search-select-empty" *ngIf="getAvailableOrderOptions(true).length === 0">
+            No orders with remaining production items found.
+          </div>
+          <div class="selected-order-list" *ngIf="getSelectedOrders(true).length > 0">
+            <span class="selected-order-chip" *ngFor="let order of getSelectedOrders(true)">
+              <strong>{{ order.orderNumber }}</strong>
+              <small>{{ order.customerName }}</small>
+              <button type="button" (click)="removeSelectedOrder(order.id, true)">Remove</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Job Number</label>
+          <div class="readonly-field">{{ job.jobNumber }}</div>
+        </div>
+
+        <div class="form-group">
+          <label>Connected order</label>
+          <div class="readonly-field">{{ job.orderNumber || 'No connected order' }}</div>
+        </div>
+
+        <div class="form-group">
+          <label>Customer</label>
+          <div class="readonly-field">{{ job.customerName || '-' }}</div>
+        </div>
+
+        <div class="form-group">
+          <label>Created By</label>
+          <div class="readonly-field">{{ getCreatedByUserName(job.createdByUserId) }}</div>
+        </div>
+
+        <div class="form-group">
+          <label for="editStartDate">Start Date</label>
+          <input
+            id="editStartDate"
+            type="date"
+            formControlName="startDate"
+            [class.invalid-field]="
+              editProductionJobForm.get('startDate')?.invalid &&
+              editProductionJobForm.get('startDate')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              editProductionJobForm.get('startDate')?.hasError('required') &&
+              editProductionJobForm.get('startDate')?.touched
+            "
+          >
+            Start date is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="editDueDate">Due Date</label>
+          <input
+            id="editDueDate"
+            type="date"
+            formControlName="dueDate"
+            [attr.min]="getEditDueDateMin()"
+            [class.invalid-field]="
+              (editProductionJobForm.get('dueDate')?.invalid &&
+                editProductionJobForm.get('dueDate')?.touched) ||
+              (isEditDueDateBeforeLinkedTasks() && editProductionJobForm.get('dueDate')?.touched)
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              editProductionJobForm.get('dueDate')?.hasError('required') &&
+              editProductionJobForm.get('dueDate')?.touched
+            "
+          >
+            Due date is required.
+          </div>
+          <div
+            class="field-error"
+            *ngIf="
+              isEditDueDateBeforeLinkedTasks() && editProductionJobForm.get('dueDate')?.touched
+            "
+          >
+            {{ getLinkedTaskDueDateMessage() }}
+          </div>
+          <p *ngIf="getLinkedTaskDueDateMessage() && !isEditDueDateBeforeLinkedTasks()">
+            {{ getLinkedTaskDueDateMessage() }}
+          </p>
+        </div>
+
+        <div class="form-group full-width">
+          <label for="editMaterialSourceLocationId">Production location</label>
+          <select
+            id="editMaterialSourceLocationId"
+            formControlName="materialSourceLocationId"
+            [attr.disabled]="isProductionLocationLocked(true) ? true : null"
+          >
+            <option [ngValue]="null">Default location</option>
+            <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+              {{ location.name }}{{ location.isDefault ? ' (default)' : '' }}
+            </option>
+          </select>
+          <p>{{ getProductionLocationLockMessage(true) }}</p>
+        </div>
+
+        <div class="form-group full-width">
+          <label for="editNotes">Notes</label>
+          <textarea
+            id="editNotes"
+            rows="4"
+            formControlName="notes"
+            placeholder="Optional notes..."
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="output-lines-card">
+        <div class="section-heading-row">
+          <div>
+            <h3>Produced items</h3>
+            <p>Edit what this job will produce. Completed jobs must be reopened before changing produced items.</p>
+          </div>
+          <span class="status-badge pending" *ngIf="editOutputLines.length === 0">No produced items added yet</span>
+        </div>
+
+        <div class="order-output-picker" *ngIf="editConnectionMode === 'Orders'; else editInternalOutputPicker">
+          <table class="details-table output-lines-table" *ngIf="getSelectedOrderRemainingLines(true).length > 0; else editNoOrderRemainingItems">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Product</th>
+                <th>Ordered</th>
+                <th>Assigned to production</th>
+                <th>Remaining</th>
+                <th>Quantity to include</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let line of getSelectedOrderRemainingLines(true)">
+                <td>
+                  <strong>{{ line.order.orderNumber }}</strong>
+                  <span class="detail-subtext">{{ line.order.customerName }}</span>
+                </td>
+                <td>
+                  <strong>{{ line.productName }}</strong>
+                  <span class="detail-subtext">{{ line.sku }}</span>
+                </td>
+                <td>{{ formatQuantity(line.orderedQuantity, line.unit) }}</td>
+                <td>{{ formatQuantity(line.assignedQuantity + line.currentAllocation, line.unit) }}</td>
+                <td>{{ formatQuantity(line.remainingQuantity, line.unit) }}</td>
+                <td>
+                  <input
+                    #editOrderOutputQuantity
+                    type="number"
+                    [attr.step]="getQuantityStep(line.unit)"
+                    [attr.inputmode]="getQuantityInputMode(line.unit)"
+                    [attr.max]="line.remainingQuantity"
+                    [value]="line.remainingQuantity"
+                    min="0.000001"
+                  />
+                </td>
+                <td>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    [disabled]="line.remainingQuantity <= 0"
+                    (click)="addOrderAllocatedOutput(line, editOrderOutputQuantity.value, true)"
+                  >
+                    Include
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <ng-template #editNoOrderRemainingItems>
+            <div class="empty-state materials-empty">
+              All selected order items are already assigned to production.
+            </div>
+          </ng-template>
+        </div>
+
+        <ng-template #editInternalOutputPicker>
+        <div class="form-grid output-line-grid">
+          <div class="form-group">
+            <label for="editOutputProduct">Product</label>
+            <select id="editOutputProduct" [(ngModel)]="editOutputProductId" [ngModelOptions]="{ standalone: true }">
+              <option [ngValue]="null">Choose product</option>
+              <option *ngFor="let product of products" [ngValue]="product.id">
+                {{ product.name }} - {{ product.sku }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="editOutputQuantity">Quantity to produce</label>
+            <input
+              id="editOutputQuantity"
+              type="number"
+              [(ngModel)]="editOutputQuantity"
+              [ngModelOptions]="{ standalone: true }"
+              [attr.step]="getOutputQuantityStep(editOutputProductId)"
+              [attr.inputmode]="getOutputQuantityInputMode(editOutputProductId)"
+              min="0.000001"
+            />
+          </div>
+
+          <div class="form-group add-output-action">
+            <button class="add-btn" type="button" (click)="addOutputLine(true)">Add produced item</button>
+          </div>
+        </div>
+        </ng-template>
+
+        <table class="details-table output-lines-table" *ngIf="editOutputLines.length > 0">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Quantity to produce</th>
+              <th>Order allocation</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let line of editOutputLines; let i = index">
+              <td>
+                <strong>{{ line.itemName }}</strong>
+                <span class="detail-subtext">{{ line.sku }}</span>
+              </td>
+              <td>{{ formatQuantity(line.quantity, line.unit) }}</td>
+              <td>{{ getAllocationLabel(line) }}</td>
+              <td>
+                <button class="delete-btn" type="button" (click)="removeOutputLine(i, true)">Remove</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="error-message" *ngIf="editFormError">
+        {{ editFormError }}
+      </div>
+
+      <div class="form-actions">
+        <button class="save-btn approve-btn" type="submit" [disabled]="isUpdating">
+          {{ isUpdating ? 'Saving...' : 'Save Changes' }}
+        </button>
+        <button class="cancel-btn" type="button" [disabled]="isUpdating" (click)="cancelEditJob()">
+          Cancel
+        </button>
+      </div>
+    </form>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search production jobs..." [(ngModel)]="searchTerm" />
+
+      <select [(ngModel)]="selectedStatus">
+        <option value="All">All Statuses</option>
+        <option value="Pending">Pending</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Completed">Completed</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+
+      <select [(ngModel)]="selectedLocationId">
+        <option value="All">All locations</option>
+        <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+
+      <select [(ngModel)]="selectedSort">
+        <option value="oldest">Time: Oldest first</option>
+        <option value="newest">Time: Newest first</option>
+        <option value="job-asc">Production job: A-Z</option>
+        <option value="job-desc">Production job: Z-A</option>
+        <option value="status">Status</option>
+        <option value="due-asc">Due date: Earliest first</option>
+        <option value="due-desc">Due date: Latest first</option>
+      </select>
+      <span class="table-count">{{ filteredProductionJobs.length }} Production Jobs</span>
+    </div>
+
+    <div class="error-message" *ngIf="formError && !showAddForm">
+      {{ formError }}
+    </div>
+
+    <div class="error-message" *ngIf="deleteError">
+      {{ deleteError }}
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Job Number</th>
+            <th>Connected order</th>
+            <th>Produced items</th>
+            <th>Location</th>
+            <th>Status</th>
+            <th>Start Date</th>
+            <th>Due Date</th>
+            <th>Created By</th>
+            <th>Notes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <ng-container *ngFor="let job of filteredProductionJobs">
+            <tr
+              class="clickable-detail-row"
+              [class.focused-row]="isFocusedProductionJob(job.id) || expandedProductionJobId === job.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedProductionJobId === job.id"
+              (click)="toggleTaskDetails(job.id)"
+              (keydown.enter)="toggleTaskDetails(job.id)"
+              (keydown.space)="toggleTaskDetails(job.id); $event.preventDefault()"
+            >
+              <td>{{ job.id }}</td>
+              <td>{{ job.jobNumber }}</td>
+              <td>
+                <strong>{{ job.orderNumber || 'No connected order' }}</strong>
+                <span class="detail-subtext" *ngIf="job.customerName">{{ job.customerName }}</span>
+              </td>
+              <td>{{ getProducedItemsLabel(job) }}</td>
+              <td>{{ getProductionLocationName(job) }}</td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class.pending]="job.status === 'Pending'"
+                  [class.in-progress]="job.status === 'In Progress'"
+                  [class.completed]="job.status === 'Completed'"
+                  [class.cancelled]="job.status === 'Cancelled'"
+                >
+                  {{ job.status }}
+                </span>
+              </td>
+              <td>{{ job.startDate }}</td>
+              <td>{{ job.dueDate }}</td>
+              <td>{{ getCreatedByUserName(job.createdByUserId) }}</td>
+              <td>{{ job.notes || '-' }}</td>
+              <td (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <div class="action-buttons">
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="canProcessProductionJobs && job.status === 'Pending'"
+                    (click)="startProduction(job)"
+                  >
+                    Start production
+                  </button>
+                  <button
+                    class="save-btn compact-action"
+                    type="button"
+                    *ngIf="canProcessProductionJobs && job.status === 'In Progress'"
+                    (click)="openCompleteProduction(job)"
+                  >
+                    Complete production
+                  </button>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="canProcessProductionJobs && job.status === 'Completed'"
+                    (click)="reopenProduction(job)"
+                  >
+                    Reopen production
+                  </button>
+                  <button class="edit-btn" type="button" *ngIf="canCreateProductionJobs && job.status !== 'Completed' && job.status !== 'Cancelled'" (click)="startEditJob(job)">Edit</button>
+                  <button class="delete-btn" type="button" *ngIf="canCreateProductionJobs && job.status !== 'Completed' && job.status !== 'Cancelled'" (click)="openCancelProduction(job)">
+                    Cancel
+                  </button>
+                  <button class="delete-btn" type="button" *ngIf="canCreateProductionJobs && job.status === 'Cancelled'" (click)="openDeleteProductionJob(job)">
+                    Delete
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedProductionJobId === job.id" class="details-row">
+              <td colspan="10">
+                <div class="job-details-box">
+                  <div class="details-header">
+                    <h4>Production Summary</h4>
+                    <button class="print-btn" type="button" (click)="openProductionPrint(job.id)">
+                      Print
+                    </button>
+                  </div>
+
+                  <div class="form-grid">
+                    <div>
+                      <span class="detail-label">Production mode</span>
+                      <strong>{{ getProductionModeLabel(job) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Related orders</span>
+                      <strong>{{ getRelatedOrdersLabel(job) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Order Status</span>
+                      <strong>{{ getLinkedOrderStatus(job.orderId) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Tasks</span>
+                      <strong>{{ getLinkedTasks(job.id).length }} total</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Task Completion</span>
+                      <strong>
+                        {{ getCompletedLinkedTaskCount(job.id) }} completed /
+                        {{ getIncompleteLinkedTaskCount(job.id) }} incomplete
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Start Date</span>
+                      <strong>{{ job.startDate }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Production Due Date</span>
+                      <strong>{{ job.dueDate }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Latest Task Due Date</span>
+                      <strong>{{ getLatestLinkedTaskDueDate(job.id) || '-' }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Production location</span>
+                      <strong>{{ getProductionLocationName(job) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Timeline</span>
+                      <strong>{{
+                        isProductionTimelineAligned(job) ? 'On track' : 'Needs review'
+                      }}</strong>
+                    </div>
+                  </div>
+
+                  <div
+                    class="generated-job-note"
+                    [class.panel-success]="isProductionJobReadyForCompletion(job)"
+                    [class.panel-warning]="!isProductionJobReadyForCompletion(job)"
+                  >
+                    <ng-container
+                      *ngIf="isProductionJobReadyForCompletion(job); else productionNotReady"
+                    >
+                        Ready to complete: all tasks are finished, or no tasks are assigned.
+                    </ng-container>
+
+                    <ng-template #productionNotReady>
+                      <span *ngFor="let reason of getProductionCompletionReadinessReasons(job)">
+                        {{ reason }}
+                      </span>
+                    </ng-template>
+                  </div>
+
+                  <div
+                    class="generated-job-note"
+                    [class.panel-success]="isProductionTimelineAligned(job)"
+                    [class.panel-warning]="!isProductionTimelineAligned(job)"
+                  >
+                    {{ getProductionTimelineMessage(job) }}
+                  </div>
+
+                  <div
+                    class="generated-job-note panel-warning"
+                    *ngIf="job.status === 'Completed' && hasDeductedMaterials(job.id)"
+                  >
+                    Materials have already been deducted for this production job. If it is reopened,
+                    those materials will be returned to stock.
+                  </div>
+
+                  <div
+                    class="generated-job-note panel-warning"
+                    *ngIf="job.status === 'Completed' && hasAddedFinishedItems(job.id)"
+                  >
+                    Finished items have already been added to stock for this production job. If it
+                    is reopened, those finished items will be removed from stock.
+                  </div>
+
+                  <div
+                    class="generated-job-note panel-info"
+                    *ngIf="getCancelledLinkedOrderNotes(job).length > 0"
+                  >
+                    <span *ngFor="let note of getCancelledLinkedOrderNotes(job)">
+                      Linked order cancelled: {{ note }}
+                    </span>
+                  </div>
+
+                  <div class="completion-proof-panel" *ngIf="job.status === 'Completed'">
+                    <h4>Completion proof</h4>
+                    <p *ngIf="job.completionNote">{{ job.completionNote }}</p>
+                    <p *ngIf="job.completionProofName">Proof noted: {{ job.completionProofName }}</p>
+                    <p *ngIf="!job.completionNote && !job.completionProofName">No proof added yet.</p>
+                  </div>
+
+                  <div class="allocation-panel" *ngIf="getOutputLinesForJob(job).length > 0">
+                    <div class="section-heading-row">
+                      <div>
+                        <h4>Produced items</h4>
+                        <p>Shows the finished items and any order allocation split.</p>
+                      </div>
+                    </div>
+
+                    <table class="details-table output-lines-table">
+                      <thead>
+                        <tr>
+                          <th>Product</th>
+                          <th>Quantity</th>
+                          <th>Order allocation</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let line of getOutputLinesForJob(job)">
+                          <td>
+                            <strong>{{ line.itemName }}</strong>
+                            <span class="detail-subtext">{{ line.sku }}</span>
+                          </td>
+                          <td>{{ formatQuantity(line.quantity, line.unit) }}</td>
+                          <td>{{ getAllocationLabel(line) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="materials-section">
+                    <div class="section-heading-row">
+                      <div>
+                        <h4>Materials needed</h4>
+                        <p>Based on produced items and the required materials set for each product.</p>
+                      </div>
+                      <span
+                        class="status-badge"
+                        *ngIf="getProductionJobMaterials(job.id).length > 0"
+                        [class.completed]="
+                          !hasMaterialShortage(job.id) &&
+                          getLowStockMaterialCount(job.id) === 0 &&
+                          !hasDeductedMaterials(job.id)
+                        "
+                        [class.shortage]="
+                          hasMaterialShortage(job.id) && !hasDeductedMaterials(job.id)
+                        "
+                        [class.low-stock]="
+                          !hasMaterialShortage(job.id) &&
+                          getLowStockMaterialCount(job.id) > 0 &&
+                          !hasDeductedMaterials(job.id)
+                        "
+                        [class.deducted]="hasDeductedMaterials(job.id)"
+                      >
+                        {{
+                          hasDeductedMaterials(job.id)
+                            ? 'Materials used'
+                            : hasMaterialShortage(job.id)
+                              ? 'Some materials are missing'
+                              : getLowStockMaterialCount(job.id) > 0
+                                ? 'Running low'
+                                : 'Materials are ready'
+                        }}
+                      </span>
+                    </div>
+
+                    <div
+                      class="generated-job-note"
+                      *ngIf="
+                        !isProductionJobMaterialsLoading(job.id) &&
+                        !getProductionJobMaterialsError(job.id)
+                      "
+                      [class.panel-success]="
+                        getProductionJobMaterials(job.id).length > 0 &&
+                        !hasMaterialShortage(job.id) &&
+                        getLowStockMaterialCount(job.id) === 0 &&
+                        !hasDeductedMaterials(job.id)
+                      "
+                      [class.panel-caution]="
+                        getProductionJobMaterials(job.id).length > 0 &&
+                        !hasMaterialShortage(job.id) &&
+                        getLowStockMaterialCount(job.id) > 0 &&
+                        !hasDeductedMaterials(job.id)
+                      "
+                      [class.panel-info]="hasDeductedMaterials(job.id)"
+                      [class.panel-warning]="
+                        getProductionJobMaterials(job.id).length === 0 ||
+                        hasMaterialShortage(job.id)
+                      "
+                    >
+                      {{ getMaterialsReadinessMessage(job) }}
+                    </div>
+
+                    <div
+                      class="material-summary-grid"
+                      *ngIf="
+                        !isProductionJobMaterialsLoading(job.id) &&
+                        !getProductionJobMaterialsError(job.id) &&
+                        getProductionJobMaterials(job.id).length > 0
+                      "
+                    >
+                      <div class="material-summary-card">
+                        <span>Missing materials</span>
+                        <strong>{{ getMaterialShortageCount(job.id) }}</strong>
+                      </div>
+                      <div class="material-summary-card">
+                        <span>Running low</span>
+                        <strong>{{ getLowStockMaterialCount(job.id) }}</strong>
+                      </div>
+                      <div class="material-summary-card">
+                        <span>Missing quantities</span>
+                        <strong>{{ getTotalMissingQuantitySummary(job.id) }}</strong>
+                      </div>
+                    </div>
+
+                    <div class="loading-box" *ngIf="isProductionJobMaterialsLoading(job.id)">
+                      Loading materials needed...
+                    </div>
+
+                    <div class="error-message" *ngIf="getProductionJobMaterialsError(job.id)">
+                      {{ getProductionJobMaterialsError(job.id) }}
+                    </div>
+
+                    <table
+                      class="details-table materials-table"
+                      *ngIf="
+                        !isProductionJobMaterialsLoading(job.id) &&
+                        getProductionJobMaterials(job.id).length > 0
+                      "
+                    >
+                      <thead>
+                        <tr>
+                          <th>Material</th>
+                          <th>Quantity needed</th>
+                          <th>Available stock</th>
+                          <th>Minimum level</th>
+                          <th>Status</th>
+                          <th>Missing quantity</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        <tr *ngFor="let material of getProductionJobMaterials(job.id)">
+                          <td>
+                            <strong>{{ material.materialName }}</strong>
+                            <span class="detail-subtext">{{ material.materialSku }}</span>
+                            <span class="detail-subtext" *ngIf="material.preferredSupplierLink">
+                              Preferred supplier: {{ material.preferredSupplierLink.supplierName }}
+                            </span>
+                            <span
+                              class="detail-subtext"
+                              *ngIf="!material.preferredSupplierLink && material.supplierLinks.length === 0"
+                            >
+                              No supplier added yet
+                            </span>
+                          </td>
+                          <td>{{ formatQuantity(material.quantityNeeded, material.materialUnit) }}</td>
+                          <td>{{ formatQuantity(material.availableStock, material.materialUnit) }}</td>
+                          <td>{{ formatQuantity(material.minimumStockLevel, material.materialUnit) }}</td>
+                          <td>
+                            <span
+                              class="status-badge"
+                              [class.completed]="
+                                material.isEnoughStock &&
+                                !material.isLowStock &&
+                                !material.hasBeenDeducted
+                              "
+                              [class.low-stock]="
+                                material.isEnoughStock &&
+                                material.isLowStock &&
+                                !material.hasBeenDeducted
+                              "
+                              [class.shortage]="
+                                material.shortageQuantity > 0 && !material.hasBeenDeducted
+                              "
+                              [class.deducted]="material.hasBeenDeducted"
+                            >
+                              {{ getMaterialStatusLabel(material) }}
+                            </span>
+                          </td>
+                          <td>
+                            {{
+                              material.shortageQuantity > 0
+                                ? formatQuantity(material.shortageQuantity, material.materialUnit)
+                                : '-'
+                            }}
+                            <span
+                              class="detail-subtext"
+                              *ngIf="material.shortageQuantity > 0 && material.isShortageCoveredByIncoming"
+                            >
+                              Enough is already on the way.
+                            </span>
+                            <span
+                              class="detail-subtext"
+                              *ngIf="material.remainingShortageAfterIncoming > 0"
+                            >
+                              More purchasing is needed:
+                              {{ formatQuantity(material.suggestedPurchaseQuantity, material.materialUnit) }}
+                            </span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div
+                      class="empty-state materials-empty"
+                      *ngIf="
+                        !isProductionJobMaterialsLoading(job.id) &&
+                        !getProductionJobMaterialsError(job.id) &&
+                        getProductionJobMaterials(job.id).length === 0
+                      "
+                    >
+                      No required materials have been added for this order's products yet.
+                    </div>
+                  </div>
+
+                  <div class="finished-items-section">
+                    <div class="section-heading-row">
+                      <div>
+                        <h4>Finished items</h4>
+                        <p>Product stock added when production is completed.</p>
+                      </div>
+                      <span
+                        class="status-badge"
+                        *ngIf="getProductionJobFinishedItems(job.id).length > 0"
+                        [class.completed]="hasAddedFinishedItems(job.id)"
+                        [class.pending]="!hasAddedFinishedItems(job.id)"
+                      >
+                        {{
+                          hasAddedFinishedItems(job.id)
+                            ? 'Finished items added'
+                            : 'Ready for completion'
+                        }}
+                      </span>
+                    </div>
+
+                    <div
+                      class="generated-job-note"
+                      *ngIf="
+                        !isProductionJobFinishedItemsLoading(job.id) &&
+                        !getProductionJobFinishedItemsError(job.id)
+                      "
+                      [class.panel-success]="hasAddedFinishedItems(job.id)"
+                      [class.panel-warning]="!hasAddedFinishedItems(job.id)"
+                    >
+                      {{ getFinishedItemsMessage(job) }}
+                    </div>
+
+                    <div class="loading-box" *ngIf="isProductionJobFinishedItemsLoading(job.id)">
+                      Loading finished items...
+                    </div>
+
+                    <div class="error-message" *ngIf="getProductionJobFinishedItemsError(job.id)">
+                      {{ getProductionJobFinishedItemsError(job.id) }}
+                    </div>
+
+                    <table
+                      class="details-table finished-items-table"
+                      *ngIf="
+                        !isProductionJobFinishedItemsLoading(job.id) &&
+                        getProductionJobFinishedItems(job.id).length > 0
+                      "
+                    >
+                      <thead>
+                        <tr>
+                          <th>Item</th>
+                          <th>Quantity produced</th>
+                          <th>Production location</th>
+                          <th>Current stock</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        <tr *ngFor="let item of getProductionJobFinishedItems(job.id)">
+                          <td>
+                            <strong>{{ item.productName }}</strong>
+                            <span class="detail-subtext">{{ item.productSku }}</span>
+                          </td>
+                          <td>{{ formatQuantity(item.quantityToProduce, item.productUnit) }}</td>
+                          <td>{{ item.outputLocationName || getProductionLocationName(job) }}</td>
+                          <td>{{ formatQuantity(item.currentStock, item.productUnit) }}</td>
+                          <td>
+                            <span
+                              class="status-badge"
+                              [class.completed]="item.hasBeenAdded"
+                              [class.pending]="!item.hasBeenAdded"
+                            >
+                              {{
+                                item.hasBeenAdded
+                                  ? 'Added to stock'
+                                  : 'Will be added on completion'
+                              }}
+                            </span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div
+                      class="empty-state finished-items-empty"
+                      *ngIf="
+                        !isProductionJobFinishedItemsLoading(job.id) &&
+                        !getProductionJobFinishedItemsError(job.id) &&
+                        getProductionJobFinishedItems(job.id).length === 0
+                      "
+                    >
+                      No produced items have been added yet.
+                    </div>
+                  </div>
+
+                  <h4>Tasks</h4>
+
+                  <ng-container *ngIf="getLinkedTasks(job.id) as linkedTasks">
+                    <table class="details-table" *ngIf="linkedTasks.length > 0; else noLinkedTasks">
+                      <thead>
+                        <tr>
+                          <th>Title</th>
+                          <th>Assigned To</th>
+                          <th>Status</th>
+                          <th>Priority</th>
+                          <th>Order</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        <tr *ngFor="let task of linkedTasks">
+                          <td>{{ task.title }}</td>
+                          <td>{{ getAssignedUserName(task.assignedUserId) }}</td>
+                          <td>
+                            <span
+                              class="status-badge"
+                              [class.not-started]="task.status === 'Not Started'"
+                              [class.in-progress]="task.status === 'In Progress'"
+                              [class.completed]="task.status === 'Completed'"
+                            >
+                              {{ task.status }}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              class="priority-badge"
+                              [class.low]="task.priority === 'Low'"
+                              [class.medium]="task.priority === 'Medium'"
+                              [class.high]="task.priority === 'High'"
+                            >
+                              {{ task.priority }}
+                            </span>
+                          </td>
+                          <td>{{ getOrderNumber(task.orderId) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <ng-template #noLinkedTasks>
+                      <div class="empty-state">No tasks are linked to this production job yet.</div>
+                    </ng-template>
+                  </ng-container>
+
+                  <div class="requests-section">
+                    <div class="section-heading-row">
+                      <div>
+                        <h4>Reopen requests</h4>
+                        <p>Keep up with requests connected to this production job.</p>
+                      </div>
+                      <button
+                        class="cancel-btn"
+                        type="button"
+                        *ngIf="
+                          canShowProductionRequestEntry(job) &&
+                          requestFormProductionJobId !== job.id &&
+                          !getPendingProductionJobRequest(job.id)
+                        "
+                        (click)="openProductionReopenRequestForm(job.id)"
+                      >
+                        Send request
+                      </button>
+                    </div>
+
+                    <div
+                      class="reopen-request-panel"
+                      *ngIf="canShowProductionRequestEntry(job) && requestFormProductionJobId === job.id"
+                    >
+                      <div class="request-panel-heading">
+                        <div>
+                          <strong>Need this production job reopened?</strong>
+                          <p>Send a request so the job creator can review it.</p>
+                        </div>
+                      </div>
+
+                      <div class="request-form">
+                        <label for="productionReopenRequestMessage">Reason</label>
+                        <textarea
+                          id="productionReopenRequestMessage"
+                          rows="3"
+                          placeholder="Why should this production job be reopened?"
+                          [(ngModel)]="requestMessage"
+                          [ngModelOptions]="{ standalone: true }"
+                        ></textarea>
+
+                        <div class="error-message" *ngIf="requestError">
+                          {{ requestError }}
+                        </div>
+
+                        <div class="form-actions">
+                          <button
+                            class="save-btn"
+                            type="button"
+                            [disabled]="isSendingRequest"
+                            (click)="sendProductionReopenRequest()"
+                          >
+                            {{ isSendingRequest ? 'Sending...' : 'Send request' }}
+                          </button>
+                          <button
+                            class="cancel-btn"
+                            type="button"
+                            [disabled]="isSendingRequest"
+                            (click)="cancelProductionReopenRequestForm()"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="generated-job-note panel-success" *ngIf="requestSuccess">
+                        {{ requestSuccess }}
+                      </div>
+                    </div>
+
+                    <div
+                      class="generated-job-note panel-success"
+                      *ngIf="
+                        canShowProductionRequestEntry(job) &&
+                        requestSuccess &&
+                        requestFormProductionJobId !== job.id
+                      "
+                    >
+                      {{ requestSuccess }}
+                    </div>
+
+                    <div class="loading-box" *ngIf="isProductionJobRequestsLoading(job.id)">
+                      Loading related requests...
+                    </div>
+
+                    <div
+                      class="generated-job-note panel-warning"
+                      *ngIf="
+                        !isProductionJobRequestsLoading(job.id) &&
+                        getPendingProductionJobRequest(job.id) as pendingRequest
+                      "
+                    >
+                      <div class="request-summary-header">
+                        <strong>Waiting for review</strong>
+                        <button
+                          class="cancel-btn"
+                          type="button"
+                          (click)="openRequestDetails(pendingRequest.id)"
+                        >
+                          Open request
+                        </button>
+                      </div>
+                      <p>{{ getRequestStatusMessage(pendingRequest) }}</p>
+                    </div>
+
+                    <div
+                      class="request-summary-list"
+                      *ngIf="
+                        !isProductionJobRequestsLoading(job.id) &&
+                        getProductionJobRequests(job.id).length > 0
+                      "
+                    >
+                      <article
+                        class="request-summary-card"
+                        *ngFor="let request of getProductionJobRequests(job.id)"
+                      >
+                        <div class="request-summary-header">
+                          <strong>{{ request.title }}</strong>
+                          <span
+                            class="status-badge"
+                            [class.pending]="request.status === 'Pending'"
+                            [class.completed]="request.status === 'Approved'"
+                            [class.shortage]="request.status === 'Rejected'"
+                          >
+                            {{ request.status }}
+                          </span>
+                        </div>
+                        <p>{{ request.message }}</p>
+                        <div class="request-summary-meta">
+                          <span>{{ getRequestDate(request) }}</span>
+                          <button
+                            class="cancel-btn"
+                            type="button"
+                            (click)="openRequestDetails(request.id)"
+                          >
+                            Open request
+                          </button>
+                        </div>
+                      </article>
+                    </div>
+
+                    <div
+                      class="empty-state"
+                      *ngIf="
+                        !isProductionJobRequestsLoading(job.id) &&
+                        getProductionJobRequests(job.id).length === 0
+                      "
+                    >
+                      No reopen requests yet.
+                    </div>
+                  </div>
+
+                  <div class="activity-section">
+                    <h4>Recent Activity</h4>
+                    <app-activity-list
+                      [activities]="getProductionJobActivity(job.id)"
+                      [isLoading]="isProductionJobActivityLoading(job.id)"
+                      [compact]="true"
+                      emptyMessage="No recent activity for this production job yet."
+                    ></app-activity-list>
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="productionJob"
+                    [entityId]="job.id"
+                    [showProofUpload]="job.status === 'Completed'"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredProductionJobs.length === 0">
+            <td colspan="11" class="empty-state">
+              No production jobs yet. Add one when an order is ready for production.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="completingJob as job">
+      <section class="completion-modal" appScrollIntoViewOnOpen>
+        <div class="details-header">
+          <div>
+            <h3>Complete production</h3>
+            <p>Completing this production will use the required materials and add the finished items to stock.</p>
+          </div>
+          <button class="cancel-btn" type="button" [disabled]="isCompleting" (click)="cancelCompleteProduction()">
+            Cancel
+          </button>
+        </div>
+
+        <div
+          class="generated-job-note"
+          [class.panel-success]="isProductionJobReadyForCompletion(job)"
+          [class.panel-warning]="!isProductionJobReadyForCompletion(job)"
+        >
+          <ng-container *ngIf="isProductionJobReadyForCompletion(job); else completionBlocked">
+            Ready to complete.
+          </ng-container>
+          <ng-template #completionBlocked>
+            <span *ngFor="let reason of getProductionCompletionReadinessReasons(job)">
+              {{ reason }}
+            </span>
+          </ng-template>
+        </div>
+
+        <div class="modal-grid">
+          <div>
+            <h4>Finished items</h4>
+            <ul>
+              <li *ngFor="let item of getProductionJobFinishedItems(job.id)">
+                {{ item.productName }} - {{ formatQuantity(item.quantityToProduce, item.productUnit) }}
+                into {{ item.outputLocationName || getProductionLocationName(job) }}
+              </li>
+            </ul>
+            <div class="empty-state compact" *ngIf="getProductionJobFinishedItems(job.id).length === 0">
+              No produced items added yet.
+            </div>
+          </div>
+
+          <div>
+            <h4>Materials used</h4>
+            <p>Production location: {{ getProductionLocationName(job) }}.</p>
+            <ul>
+              <li *ngFor="let material of getProductionJobMaterials(job.id)">
+                {{ material.materialName }} - {{ formatQuantity(material.quantityNeeded, material.materialUnit) }}
+              </li>
+            </ul>
+            <div class="empty-state compact" *ngIf="getProductionJobMaterials(job.id).length === 0">
+              No required materials added for produced products.
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="completionProofName">Completion proof</label>
+            <input
+              id="completionProofName"
+              type="text"
+              placeholder="Optional file or image note"
+              [(ngModel)]="completionProofName"
+            />
+            <p>Files can also be added as completion proof after completion.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="completionNote">Completion note</label>
+            <textarea
+              id="completionNote"
+              rows="3"
+              placeholder="Optional note"
+              [(ngModel)]="completionNote"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="error-message" *ngIf="completionError">{{ completionError }}</div>
+
+        <div class="form-actions">
+          <button
+            class="save-btn"
+            type="button"
+            [disabled]="isCompleting || !isProductionJobReadyForCompletion(job)"
+            (click)="confirmCompleteProduction()"
+          >
+            {{ isCompleting ? 'Completing...' : 'Confirm completion' }}
+          </button>
+          <button class="cancel-btn" type="button" [disabled]="isCompleting" (click)="cancelCompleteProduction()">
+            Cancel
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="cancellingJob as job">
+      <section class="completion-modal" appScrollIntoViewOnOpen>
+        <div class="details-header">
+          <div>
+            <h3>Cancel production</h3>
+            <p>
+              Cancelling {{ job.jobNumber }} will cancel linked active tasks and reverse used
+              materials if safe.
+            </p>
+          </div>
+          <button class="cancel-btn" type="button" [disabled]="isCancellingProduction" (click)="closeCancelProduction()">
+            Close
+          </button>
+        </div>
+
+        <div class="modal-grid">
+          <div *ngIf="getRelatedOrdersLabel(job) !== 'No related orders'">
+            <h4>Linked order</h4>
+            <p>{{ getRelatedOrdersLabel(job) }}</p>
+          </div>
+          <div *ngIf="hasDeductedMaterials(job.id)">
+            <h4>Materials</h4>
+            <p>Used materials will be returned to stock if the reversal is safe.</p>
+          </div>
+          <div *ngIf="getLinkedTasks(job.id).length > 0">
+            <h4>Tasks</h4>
+            <ul>
+              <li *ngFor="let task of getLinkedTasks(job.id)">
+                {{ task.title }}: {{ task.status }} - {{ getAssignedUserName(task.assignedUserId) }}
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <label class="form-group">
+          <span>Cancellation reason</span>
+          <textarea rows="3" [(ngModel)]="cancellationReason" [ngModelOptions]="{ standalone: true }"></textarea>
+        </label>
+
+        <div class="error-message" *ngIf="cancellationError">{{ cancellationError }}</div>
+        <div class="form-actions">
+          <button class="delete-btn" type="button" [disabled]="isCancellingProduction" (click)="confirmCancelProduction()">
+            {{ isCancellingProduction ? 'Cancelling...' : 'Confirm cancel' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="isCancellingProduction" (click)="closeCancelProduction()">
+            Keep production
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="deletingProductionJob as job">
+      <section class="completion-modal" appScrollIntoViewOnOpen>
+        <div class="details-header">
+          <div>
+            <h3>Delete production job</h3>
+            <p>
+              Permanently remove cancelled production job {{ job.jobNumber }} if no linked records
+              make deletion unsafe.
+            </p>
+          </div>
+          <button class="cancel-btn" type="button" [disabled]="deletingProductionJobId === job.id" (click)="closeDeleteProductionJob()">
+            Close
+          </button>
+        </div>
+
+        <div class="error-message" *ngIf="deleteProductionJobError">{{ deleteProductionJobError }}</div>
+        <div class="form-actions">
+          <button class="delete-btn" type="button" [disabled]="deletingProductionJobId === job.id" (click)="confirmDeleteProductionJob()">
+            {{ deletingProductionJobId === job.id ? 'Deleting...' : 'Confirm delete' }}
+          </button>
+          <button class="secondary-btn" type="button" [disabled]="deletingProductionJobId === job.id" (click)="closeDeleteProductionJob()">
+            Keep production job
+          </button>
+        </div>
+      </section>
+    </div>
+  </ng-container>
+</div>

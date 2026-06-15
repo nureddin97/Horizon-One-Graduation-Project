@@ -1,0 +1,392 @@
+<div class="users-page">
+  <div class="page-header">
+    <div>
+      <h1>Users</h1>
+      <p>Manage who can access Horizon One and what each person can do.</p>
+    </div>
+
+    <button class="add-btn" [class.cancel-toggle]="showAddForm" (click)="toggleAddForm()">
+      {{ showAddForm ? 'Cancel' : 'Add' }}
+    </button>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading users...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <form class="add-form-card" *ngIf="showAddForm" [formGroup]="userForm" (ngSubmit)="saveUser()">
+      <h2>{{ isEditMode ? 'Edit User' : 'Add User' }}</h2>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            formControlName="name"
+            [class.invalid-field]="userForm.get('name')?.invalid && userForm.get('name')?.touched"
+          />
+          <div
+            class="field-error"
+            *ngIf="userForm.get('name')?.hasError('required') && userForm.get('name')?.touched"
+          >
+            Name is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            [class.invalid-field]="userForm.get('email')?.invalid && userForm.get('email')?.touched"
+          />
+          <div
+            class="field-error"
+            *ngIf="userForm.get('email')?.hasError('required') && userForm.get('email')?.touched"
+          >
+            Email is required.
+          </div>
+          <div
+            class="field-error"
+            *ngIf="userForm.get('email')?.hasError('email') && userForm.get('email')?.touched"
+          >
+            Enter a valid email address.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="role">Role</label>
+          <select id="role" formControlName="role">
+            <option value="Admin">Admin</option>
+            <option value="Manager">Manager</option>
+            <option value="Worker">Worker</option>
+            <option value="Sales">Sales</option>
+          </select>
+          <span class="field-hint" *ngIf="isEditingOwner()">Owner remains an Admin.</span>
+        </div>
+
+        <div class="form-group" *ngIf="isEditMode">
+          <label for="status">Status</label>
+          <span
+            class="readonly-status-label"
+            [class.active]="getEditingUser()?.status === 'Active'"
+            [class.inactive]="getEditingUser()?.status === 'Inactive'"
+          >
+            {{ getEditingUser()?.status === 'Inactive' ? 'Inactive / Deactivated' : 'Active' }}
+          </span>
+          <span class="field-hint">Use Activate or Deactivate from the users table to change status.</span>
+          <span class="field-hint" *ngIf="isEditingOwner()">Owner cannot be deactivated.</span>
+          <span class="field-hint" *ngIf="!isEditingOwner() && isEditingProtectedAdmin()">
+            Only the Owner can deactivate Admin users.
+          </span>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            type="password"
+            formControlName="password"
+            [placeholder]="isEditMode ? 'Leave blank to keep current password' : 'Set a password'"
+            [class.invalid-field]="
+              userForm.get('password')?.invalid && userForm.get('password')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              userForm.get('password')?.hasError('minlength') && userForm.get('password')?.touched
+            "
+          >
+            Password must be at least 8 characters.
+          </div>
+        </div>
+
+        <div class="form-group full-width">
+          <label>Assigned locations</label>
+          <p class="field-hint">Admin and Manager users keep all-location access by default.</p>
+          <div class="location-picker" *ngIf="stockLocations.length > 0; else noLocations">
+            <label class="location-option" *ngFor="let location of stockLocations">
+              <input
+                type="checkbox"
+                [checked]="selectedLocationIds.includes(location.id)"
+                (change)="toggleAssignedLocation(location.id)"
+              />
+              <span>{{ location.name }}</span>
+            </label>
+          </div>
+          <ng-template #noLocations>
+            <span class="field-hint">No active stock locations are available.</span>
+          </ng-template>
+        </div>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update' : 'Save' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input
+        type="search"
+        name="users-table-search"
+        placeholder="Search users..."
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        [(ngModel)]="searchTerm"
+      />
+
+      <select [(ngModel)]="selectedRole">
+        <option value="All">All Roles</option>
+        <option value="Admin">Admin</option>
+        <option value="Manager">Manager</option>
+        <option value="Worker">Worker</option>
+        <option value="Sales">Sales</option>
+      </select>
+      <span class="table-count">{{ filteredUsers.length }} Users</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Assigned Locations</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr
+            *ngFor="let user of filteredUsers"
+            [id]="'user-row-' + user.id"
+            [class.focused-row]="focusedUserId === user.id"
+          >
+            <td>{{ user.id }}</td>
+            <td>{{ user.name }}</td>
+            <td>{{ user.email }}</td>
+            <td>
+              <span>{{ getRoleDisplay(user) }}</span>
+              <span class="owner-badge" *ngIf="isOwner(user)">Owner</span>
+            </td>
+            <td>{{ getAssignedLocationText(user) }}</td>
+            <td>
+              <span
+                class="status-badge"
+                [class.active]="user.status === 'Active'"
+                [class.inactive]="user.status === 'Inactive'"
+              >
+                {{ user.status }}
+              </span>
+            </td>
+            <td class="actions-cell">
+              <button class="edit-btn" type="button" (click)="startEdit(user)">Edit</button>
+              <button
+                class="edit-btn"
+                type="button"
+                *ngIf="canOpenAccessModal(user)"
+                (click)="openAccessModal(user)"
+              >
+                Manage Access
+              </button>
+
+              <button
+                *ngIf="canDeactivateUser(user)"
+                class="deactivate-btn"
+                type="button"
+                (click)="deactivateUser(user)"
+                [disabled]="statusActionUserId === user.id"
+              >
+                <span class="button-icon disable-icon" aria-hidden="true"></span>
+                <span>{{ statusActionUserId === user.id ? 'Deactivating...' : 'Deactivate' }}</span>
+              </button>
+
+              <button
+                *ngIf="canActivateUser(user)"
+                class="activate-btn"
+                type="button"
+                (click)="activateUser(user)"
+                [disabled]="statusActionUserId === user.id"
+              >
+                <span class="button-icon activate-icon" aria-hidden="true"></span>
+                <span>{{ statusActionUserId === user.id ? 'Activating...' : 'Activate' }}</span>
+              </button>
+            </td>
+          </tr>
+
+          <tr *ngIf="filteredUsers.length === 0">
+            <td colspan="7" class="empty-state">No users yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+
+  <div class="modal-backdrop" *ngIf="showAccessModal && accessUser">
+    <section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="access-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="access-modal-title">Manage Access</h2>
+          <p>
+            {{ accessUser.name }} · {{ getRoleDisplay(accessUser) }}
+            <span class="owner-badge" *ngIf="isOwner(accessUser)">Owner</span>
+          </p>
+        </div>
+        <button class="modal-close-btn" type="button" (click)="closeAccessModal()">&times;</button>
+      </div>
+
+      <div class="access-note">
+        Role gives the default access. Assigned locations still limit operational records.
+        Editor only enables actions that role, ownership, location, and workflow rules allow.
+      </div>
+
+      <div class="admin-protection" *ngIf="accessUser.isOwner">
+        Owner always has full access and cannot be restricted from this screen.
+      </div>
+
+      <div class="admin-protection" *ngIf="!accessUser.isOwner && accessUser.role === 'Admin'">
+        Admin users always keep full access and cannot be restricted from this screen.
+      </div>
+
+      <div class="access-groups" *ngIf="!accessUser.isOwner && accessUser.role !== 'Admin'">
+        <section
+          class="access-group"
+          *ngFor="let group of accessGroups; trackBy: trackAccessGroup"
+        >
+          <h3>{{ group.label }}</h3>
+
+          <div
+            class="access-row"
+            *ngFor="let module of group.modules; trackBy: trackAccessModule"
+          >
+            <div>
+              <strong>{{ module.label }}</strong>
+              <span>Role default: {{ getModuleDefaultAccess(accessUser, module.key) }}</span>
+            </div>
+
+            <select [(ngModel)]="accessSelections[module.key]">
+              <option *ngFor="let option of accessLevelOptions" [value]="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </div>
+        </section>
+      </div>
+
+      <div class="error-message" *ngIf="accessError">
+        {{ accessError }}
+      </div>
+
+      <div class="modal-actions">
+        <button
+          class="secondary-btn"
+          type="button"
+          (click)="resetAccessSettings()"
+          [disabled]="isSavingAccess || accessUser.isOwner || accessUser.role === 'Admin'"
+        >
+          Reset to Role Defaults
+        </button>
+        <button class="secondary-btn" type="button" (click)="closeAccessModal()">
+          Close
+        </button>
+        <button
+          class="save-btn"
+          type="button"
+          (click)="saveAccessSettings()"
+          [disabled]="isSavingAccess || accessUser.isOwner || accessUser.role === 'Admin'"
+        >
+          {{ isSavingAccess ? 'Saving...' : 'Save Access' }}
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="actionModalType && actionModalUser">
+    <section class="action-modal" role="dialog" aria-modal="true" aria-labelledby="user-action-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="user-action-modal-title">{{ getActionModalTitle() }}</h2>
+          <p>{{ actionModalUser.name }} · {{ actionModalUser.email }}</p>
+        </div>
+        <button
+          class="modal-close-btn"
+          type="button"
+          (click)="closeActionModal()"
+          [disabled]="isActionModalSaving"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div
+        class="action-modal-warning"
+        [class.destructive]="isDestructiveActionModal()"
+        [class.success]="isSuccessActionModal()"
+      >
+        {{ getActionModalDescription() }}
+      </div>
+
+      <div class="form-group action-password-field">
+        <input
+          class="modal-username-field"
+          type="text"
+          autocomplete="username"
+          tabindex="-1"
+          [value]="currentUser?.email || ''"
+          readonly
+          aria-hidden="true"
+        />
+        <label for="action-password">Confirm your password</label>
+        <input
+          id="action-password"
+          name="user-action-confirm-password"
+          type="password"
+          autocomplete="current-password"
+          [(ngModel)]="actionModalPassword"
+          [ngModelOptions]="{ standalone: true }"
+          [disabled]="isActionModalSaving"
+          (keyup.enter)="confirmUserAction()"
+        />
+      </div>
+
+      <div class="error-message" *ngIf="actionModalError">
+        {{ actionModalError }}
+      </div>
+
+      <div class="modal-actions">
+        <button
+          class="secondary-btn"
+          type="button"
+          (click)="closeActionModal()"
+          [disabled]="isActionModalSaving"
+        >
+          Cancel
+        </button>
+        <button
+          class="save-btn"
+          type="button"
+          (click)="confirmUserAction()"
+          [class.delete-btn]="isDestructiveActionModal()"
+          [class.success-btn]="isSuccessActionModal()"
+          [disabled]="isActionModalConfirmDisabled()"
+        >
+          {{ getActionModalConfirmLabel() }}
+        </button>
+      </div>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,242 @@
+<div class="record-print-page">
+  <div class="loading-box" *ngIf="isLoading">Loading production summary...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError && productionJob as currentJob">
+    <div class="record-print-controls">
+      <a
+        class="record-back-link"
+        routerLink="/production-jobs"
+        [queryParams]="{ focus: currentJob.id }"
+      >
+        Back to production
+      </a>
+
+      <button class="export-btn" type="button" (click)="printRecord()">Print</button>
+    </div>
+
+    <header class="record-hero">
+      <div>
+        <span class="record-kicker">Production summary</span>
+        <h1>{{ currentJob.jobNumber }}</h1>
+        <p>{{ linkedOrder?.customerName || currentJob.customerName }}</p>
+      </div>
+
+      <div class="record-generated">
+        <span>Prepared</span>
+        <strong>{{ generatedAtLabel }}</strong>
+      </div>
+    </header>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Production information</h2>
+          <p>The current status, dates, and linked order details.</p>
+        </div>
+        <span class="record-badge">{{ currentJob.status }}</span>
+      </div>
+
+      <div class="record-summary-grid">
+        <article>
+          <span>Linked order</span>
+          <strong>{{ currentJob.orderNumber }}</strong>
+        </article>
+        <article>
+          <span>Order status</span>
+          <strong>{{ linkedOrder?.status || '-' }}</strong>
+        </article>
+        <article>
+          <span>Customer</span>
+          <strong>{{ linkedOrder?.customerName || currentJob.customerName }}</strong>
+        </article>
+        <article>
+          <span>Created by</span>
+          <strong>{{ getCreatedByUserName(currentJob.createdByUserId) }}</strong>
+        </article>
+        <article>
+          <span>Start date</span>
+          <strong>{{ formatDate(currentJob.startDate) }}</strong>
+        </article>
+        <article>
+          <span>Due date</span>
+          <strong>{{ formatDate(currentJob.dueDate) }}</strong>
+        </article>
+        <article>
+          <span>Linked tasks</span>
+          <strong>{{ linkedTasks.length }}</strong>
+        </article>
+        <article>
+          <span>Task progress</span>
+          <strong>{{ getCompletedTaskCount() }} complete / {{ getIncompleteTaskCount() }} open</strong>
+        </article>
+      </div>
+
+      <div
+        class="record-note"
+        [class.success-note]="isReadyToComplete()"
+        [class.warning-note]="!isReadyToComplete()"
+      >
+        <ng-container *ngIf="isReadyToComplete(); else productionNeedsAttention">
+          This production job is ready to complete.
+        </ng-container>
+
+        <ng-template #productionNeedsAttention>
+          <strong>Needs attention:</strong>
+          {{ getCompletionReadinessReasons().join(' ') }}
+        </ng-template>
+      </div>
+
+      <div
+        class="record-note"
+        [class.success-note]="isTimelineAligned()"
+        [class.warning-note]="!isTimelineAligned()"
+      >
+        {{ getTimelineMessage() }}
+      </div>
+
+      <div class="record-note" *ngIf="currentJob.notes">
+        <strong>Notes:</strong>
+        {{ currentJob.notes }}
+      </div>
+    </section>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Materials readiness</h2>
+          <p>Required materials, shortages, and stock pressure.</p>
+        </div>
+      </div>
+
+      <div class="record-summary-grid" *ngIf="materials.length > 0">
+        <article>
+          <span>Missing materials</span>
+          <strong>{{ getMaterialShortageCount() }}</strong>
+        </article>
+        <article>
+          <span>Running low</span>
+          <strong>{{ getLowStockMaterialCount() }}</strong>
+        </article>
+        <article>
+          <span>Missing quantities</span>
+          <strong>{{ getTotalMissingQuantitySummary() }}</strong>
+        </article>
+        <article>
+          <span>Materials used</span>
+          <strong>{{ hasDeductedMaterials() ? 'Yes' : 'No' }}</strong>
+        </article>
+      </div>
+
+      <div
+        class="record-note"
+        [class.success-note]="!hasMaterialShortage() && getLowStockMaterialCount() === 0 && materials.length > 0"
+        [class.warning-note]="materials.length === 0 || hasMaterialShortage() || getLowStockMaterialCount() > 0"
+      >
+        {{ getMaterialsMessage() }}
+      </div>
+
+      <div class="record-empty-state" *ngIf="materials.length === 0">
+        No material lines are linked to this production job yet.
+      </div>
+
+      <table class="record-table" *ngIf="materials.length > 0">
+        <thead>
+          <tr>
+            <th>Material</th>
+            <th>SKU</th>
+            <th>Needed</th>
+            <th>Available</th>
+            <th>Shortage</th>
+            <th>Stock state</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let material of materials">
+            <td>{{ material.materialName }}</td>
+            <td>{{ material.materialSku }}</td>
+            <td>{{ formatQuantity(material.quantityNeeded, material.materialUnit) }}</td>
+            <td>{{ formatQuantity(material.availableStock, material.materialUnit) }}</td>
+            <td>{{ formatQuantity(material.shortageQuantity, material.materialUnit) }}</td>
+            <td>{{ material.stockStatus }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Finished items</h2>
+          <p>Product quantities produced by this job.</p>
+        </div>
+      </div>
+
+      <div class="record-note">
+        {{ getFinishedItemsMessage() }}
+      </div>
+
+      <div class="record-empty-state" *ngIf="finishedItems.length === 0">
+        No finished items are linked to this production job.
+      </div>
+
+      <table class="record-table" *ngIf="finishedItems.length > 0">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>SKU</th>
+            <th>Planned</th>
+            <th>Added to stock</th>
+            <th>Current stock</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of finishedItems">
+            <td>{{ item.productName }}</td>
+            <td>{{ item.productSku }}</td>
+            <td>{{ formatQuantity(item.quantityToProduce, item.productUnit) }}</td>
+            <td>{{ formatQuantity(item.quantityAdded, item.productUnit) }}</td>
+            <td>{{ formatQuantity(item.currentStock, item.productUnit) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Linked tasks</h2>
+          <p>Task follow-up connected to this production work.</p>
+        </div>
+      </div>
+
+      <div class="record-empty-state" *ngIf="linkedTasks.length === 0">
+        No tasks are linked to this production job.
+      </div>
+
+      <table class="record-table" *ngIf="linkedTasks.length > 0">
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Assigned to</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Due date</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let task of linkedTasks">
+            <td>{{ task.title }}</td>
+            <td>{{ getAssignedUserName(task.assignedUserId) }}</td>
+            <td>{{ task.status }}</td>
+            <td>{{ task.priority }}</td>
+            <td>{{ formatDate(task.dueDate) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </ng-container>
+</div>

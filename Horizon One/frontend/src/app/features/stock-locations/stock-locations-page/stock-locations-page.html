@@ -1,0 +1,277 @@
+<div class="stock-locations-page">
+  <div class="page-header">
+    <div>
+      <h1>Stock Locations</h1>
+      <p>Manage warehouses and places where stock is kept.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button class="add-btn" type="button" *ngIf="canEditStockLocations" (click)="openAddForm()">
+        Add location
+      </button>
+    </div>
+  </div>
+
+  <form class="add-form-card" *ngIf="showForm && canEditStockLocations" [formGroup]="locationForm" (ngSubmit)="saveLocation()">
+    <div class="section-heading-row">
+      <div>
+        <h2>{{ editingLocationId === null ? 'Add Stock Location' : 'Edit Stock Location' }}</h2>
+        <p>Keep the name short and clear for daily stock work.</p>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="locationName">Name</label>
+        <input id="locationName" type="text" formControlName="name" />
+      </div>
+
+      <div class="form-group">
+        <label for="locationCode">Code</label>
+        <input id="locationCode" type="text" formControlName="code" />
+      </div>
+
+      <div class="form-group">
+        <label for="locationStatus">Status</label>
+        <select id="locationStatus" formControlName="status">
+          <option value="Active">Active</option>
+          <option value="Inactive">Inactive</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="locationCountry">Country</label>
+        <select id="locationCountry" formControlName="country" (change)="onLocationCountryChange()">
+          <option *ngFor="let country of countries" [value]="country">{{ country }}</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="locationState">State</label>
+        <select
+          *ngIf="locationForm.get('country')?.value !== 'Other'; else otherStateInput"
+          id="locationState"
+          formControlName="state"
+        >
+          <option *ngFor="let state of getAvailableStates(locationForm.get('country')?.value)" [value]="state">
+            {{ state }}
+          </option>
+        </select>
+        <ng-template #otherStateInput>
+          <input id="locationState" type="text" formControlName="state" />
+        </ng-template>
+      </div>
+
+      <div class="form-group full-width">
+        <label for="locationAddress">Address</label>
+        <input id="locationAddress" type="text" formControlName="address" />
+      </div>
+
+      <div class="form-group">
+        <label for="locationPhone">Phone</label>
+        <input id="locationPhone" type="text" formControlName="phone" />
+      </div>
+
+      <div class="form-group full-width">
+        <label for="locationNotes">Notes</label>
+        <textarea id="locationNotes" rows="3" formControlName="notes"></textarea>
+      </div>
+
+      <label class="checkbox-field full-width">
+        <input type="checkbox" formControlName="isDefault" />
+        <span>Default location</span>
+      </label>
+
+      <div class="form-group full-width">
+        <label>Location labels</label>
+        <div class="label-picker" *ngIf="availableLabels.length > 0; else noLocationLabels">
+          <button
+            class="label-option"
+            type="button"
+            *ngFor="let label of availableLabels"
+            [class.selected]="selectedLocationLabels.includes(label)"
+            [style.borderColor]="getLocationLabelColor(label)"
+            (click)="toggleLocationLabel(label)"
+          >
+            <span class="label-dot" [style.background]="getLocationLabelColor(label)"></span>
+            {{ label }}
+          </button>
+        </div>
+        <ng-template #noLocationLabels>
+          <span class="cell-subtext">Add reusable location labels in Company Settings.</span>
+        </ng-template>
+      </div>
+    </div>
+
+    <div class="error-message" *ngIf="formError">{{ formError }}</div>
+
+    <div class="form-actions">
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save location' }}
+      </button>
+      <button class="cancel-btn" type="button" (click)="cancelForm()">Cancel</button>
+    </div>
+  </form>
+
+  <div class="success-message" *ngIf="successMessage">{{ successMessage }}</div>
+  <div class="loading-box" *ngIf="isLoading">Loading stock locations...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">{{ loadError }}</div>
+
+  <div class="table-card" *ngIf="!isLoading && !loadError">
+    <div class="toolbar">
+      <input type="text" placeholder="Search locations, address, state, phone, or labels..." [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedLabel">
+        <option value="All">All labels</option>
+        <option *ngFor="let label of availableLabels" [value]="label">{{ label }}</option>
+      </select>
+      <span class="table-count">{{ filteredLocations.length }} Stock Locations</span>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Location</th>
+          <th>Labels</th>
+          <th>State</th>
+          <th>Status</th>
+          <th>Default</th>
+          <th>Notes</th>
+          <th class="actions-column" *ngIf="canEditStockLocations">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let location of filteredLocations">
+          <tr
+            [id]="'stock-location-row-' + location.id"
+            class="location-row clickable-detail-row"
+            [class.expanded-row]="focusedLocationId === location.id || expandedLocationId === location.id"
+            (click)="toggleLocationDetails(location)"
+            tabindex="0"
+            (keydown.enter)="toggleLocationDetails(location)"
+            (keydown.space)="toggleLocationDetails(location); $event.preventDefault()"
+          >
+            <td>
+              <strong>{{ location.name }}</strong>
+              <span class="cell-subtext" *ngIf="location.code">{{ location.code }}</span>
+            </td>
+            <td>
+              <div class="label-list">
+                <span
+                  class="label-badge"
+                  *ngFor="let label of location.labels ?? []"
+                  [style.background]="getLocationLabelColor(label)"
+                >
+                  {{ label }}
+                </span>
+                <span class="cell-subtext" *ngIf="(location.labels ?? []).length === 0">-</span>
+              </div>
+            </td>
+            <td>{{ getLocationState(location) || '-' }}</td>
+            <td>
+              <span
+                class="status-badge"
+                [class.active]="location.status === 'Active'"
+                [class.inactive]="location.status === 'Inactive'"
+              >
+                {{ location.status }}
+              </span>
+            </td>
+            <td>
+              <span class="row-badge default-badge" *ngIf="location.isDefault">Default</span>
+              <span class="cell-subtext" *ngIf="!location.isDefault">-</span>
+            </td>
+            <td>{{ location.notes || '-' }}</td>
+            <td
+              class="actions-cell"
+              *ngIf="canEditStockLocations"
+              (click)="$event.stopPropagation()"
+              (keydown)="$event.stopPropagation()"
+            >
+              <button class="edit-btn" type="button" (click)="startEdit(location)">Edit</button>
+              <button
+                class="delete-btn"
+                type="button"
+                [disabled]="location.isDefault || location.status === 'Inactive'"
+                (click)="deactivateLocation(location)"
+              >
+                Deactivate
+              </button>
+            </td>
+          </tr>
+          <tr class="details-row" *ngIf="expandedLocationId === location.id">
+            <td [attr.colspan]="canEditStockLocations ? 7 : 6">
+              <div class="location-details-box">
+                <div class="details-header">
+                  <div>
+                    <h3>{{ location.name }}</h3>
+                    <p>{{ location.code || 'No code' }} · {{ location.status }}</p>
+                  </div>
+                  <span class="row-badge default-badge" *ngIf="location.isDefault">Default location</span>
+                </div>
+
+                <div class="details-grid">
+                  <div>
+                    <span class="detail-label">Country</span>
+                    <strong>{{ location.country || '-' }}</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">State</span>
+                    <strong>{{ getLocationState(location) || '-' }}</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Phone</span>
+                    <strong>{{ location.phone || '-' }}</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Created by</span>
+                    <strong>{{ getCreatedByLabel(location) }}</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Created</span>
+                    <strong>{{ formatDateTime(location.createdAt) }}</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Assigned users</span>
+                    <strong>{{ getAssignedUsers(location).length }}</strong>
+                  </div>
+                  <div class="details-wide">
+                    <span class="detail-label">Address</span>
+                    <strong>{{ location.address || '-' }}</strong>
+                  </div>
+                  <div class="details-wide">
+                    <span class="detail-label">Labels</span>
+                    <div class="label-list details-labels">
+                      <span
+                        class="label-badge"
+                        *ngFor="let label of location.labels ?? []"
+                        [style.background]="getLocationLabelColor(label)"
+                      >
+                        {{ label }}
+                      </span>
+                      <span class="cell-subtext" *ngIf="(location.labels ?? []).length === 0">-</span>
+                    </div>
+                  </div>
+                  <div class="details-wide">
+                    <span class="detail-label">Assigned users list</span>
+                    <strong>{{ getAssignedUsersLabel(location) }}</strong>
+                  </div>
+                  <div class="details-wide">
+                    <span class="detail-label">Stock activity</span>
+                    <strong>Review this location in Stock History for current movements and item-level stock.</strong>
+                  </div>
+                  <div class="details-wide">
+                    <span class="detail-label">Notes</span>
+                    <strong>{{ location.notes || '-' }}</strong>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </ng-container>
+        <tr *ngIf="filteredLocations.length === 0">
+          <td [attr.colspan]="canEditStockLocations ? 7 : 6" class="empty-state">No stock locations match the current filters.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

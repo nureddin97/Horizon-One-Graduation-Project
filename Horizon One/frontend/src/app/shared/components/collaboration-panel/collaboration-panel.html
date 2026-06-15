@@ -1,0 +1,115 @@
+<section class="collaboration-panel">
+  <div class="collaboration-grid">
+    <div class="collaboration-section">
+      <h4>Comments</h4>
+      <form class="comment-form" *ngIf="canEditCollaboration" (ngSubmit)="addComment()">
+        <textarea
+          name="commentMessage"
+          rows="2"
+          placeholder="Add comment"
+          [(ngModel)]="commentMessage"
+        ></textarea>
+        <button class="save-btn" type="submit" [disabled]="isSavingComment || !commentMessage.trim()">
+          {{ isSavingComment ? 'Adding...' : 'Add comment' }}
+        </button>
+      </form>
+
+      <div class="empty-state compact" *ngIf="comments.length === 0">No comments yet.</div>
+
+      <div class="comment-list" *ngIf="comments.length > 0">
+        <article class="comment-item" *ngFor="let comment of comments">
+          <div>
+            <strong>{{ comment.createdByName }}</strong>
+            <span>{{ comment.createdAt | date: 'medium' }}</span>
+          </div>
+          <p>{{ comment.message }}</p>
+          <button
+            class="delete-btn"
+            type="button"
+            *ngIf="canDeleteComment(comment)"
+            (click)="deleteComment(comment)"
+          >
+            Delete
+          </button>
+        </article>
+      </div>
+    </div>
+
+    <div class="collaboration-section">
+      <h4>Files</h4>
+      <div class="file-form" *ngIf="canEditCollaboration">
+        <input
+          type="file"
+          accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx,.xlsx"
+          (change)="chooseFile($event)"
+        />
+        <input
+          type="text"
+          name="fileDescription"
+          placeholder="Optional note"
+          [(ngModel)]="fileDescription"
+        />
+        <div class="file-actions">
+          <button
+            class="save-btn"
+            type="button"
+            [disabled]="isUploadingFile || !selectedFile"
+            (click)="uploadFile(false)"
+          >
+            {{ isUploadingFile ? 'Uploading...' : 'Upload file' }}
+          </button>
+          <button
+            class="secondary-btn"
+            type="button"
+            *ngIf="showProofUpload"
+            [disabled]="isUploadingFile || !selectedFile"
+            (click)="uploadFile(true)"
+          >
+            Completion proof
+          </button>
+        </div>
+      </div>
+
+      <div class="empty-state compact" *ngIf="attachments.length === 0">No attachments yet.</div>
+
+      <div class="attachment-list" *ngIf="attachments.length > 0">
+        <article class="attachment-item" *ngFor="let attachment of attachments">
+          <div class="attachment-thumb" [class.document]="!isImage(attachment)">
+            <img
+              *ngIf="isImage(attachment) && getPreviewUrl(attachment) && !hasPreviewFailed(attachment)"
+              [src]="getPreviewUrl(attachment)"
+              alt=""
+              aria-hidden="true"
+            />
+            <span *ngIf="isImage(attachment) && hasPreviewFailed(attachment)">Image</span>
+            <span *ngIf="!isImage(attachment)">File</span>
+          </div>
+          <div class="attachment-copy">
+            <strong>{{ attachment.originalName }}</strong>
+            <span>
+              {{ formatFileSize(attachment.size) }} · Uploaded by
+              {{ attachment.uploadedByName }} · {{ attachment.createdAt | date: 'medium' }}
+            </span>
+            <em *ngIf="attachment.isProof">Completion proof</em>
+            <p *ngIf="attachment.description">{{ attachment.description }}</p>
+          </div>
+          <div class="attachment-actions">
+            <button class="view-btn" type="button" (click)="downloadAttachment(attachment)">
+              Open
+            </button>
+            <button
+              class="delete-btn"
+              type="button"
+              *ngIf="canDeleteAttachment(attachment)"
+              (click)="deleteAttachment(attachment)"
+            >
+              Delete
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <div class="error-message" *ngIf="panelError">{{ panelError }}</div>
+</section>

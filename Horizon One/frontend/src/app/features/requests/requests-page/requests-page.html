@@ -1,0 +1,298 @@
+<div class="requests-page">
+  <div class="page-header">
+    <div>
+      <h1>Requests</h1>
+      <p>Review work requests and keep up with the ones connected to your work.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="visibleRequests.length === 0"
+        (click)="exportRequests()"
+      >
+        Export CSV
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading requests...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="modal-backdrop" *ngIf="forwardRequestTarget">
+      <div class="modal-card">
+        <h2>Forward request</h2>
+        <p>
+          You cannot reopen this linked record directly. Forward the request to an authorized user.
+        </p>
+
+        <div class="request-forward-summary">
+          <strong>{{ forwardRequestTarget.title }}</strong>
+          <span>Linked record: {{ getForwardRequestSummary(forwardRequestTarget) }}</span>
+          <span>Requester: {{ getUserName(forwardRequestTarget.requesterUserId) }}</span>
+        </div>
+
+        <label class="form-group" for="forwardTargetUserId">
+          Authorized user
+          <select id="forwardTargetUserId" [(ngModel)]="forwardTargetUserId">
+            <option *ngFor="let target of getForwardTargetOptions(forwardRequestTarget)" [ngValue]="target.id">
+              {{ target.name }} - {{ target.role }} ({{ target.reason }})
+            </option>
+          </select>
+        </label>
+
+        <label class="form-group" for="forwardNote">
+          Note
+          <textarea
+            id="forwardNote"
+            rows="3"
+            placeholder="Add a short note for the reviewer"
+            [(ngModel)]="forwardNote"
+          ></textarea>
+        </label>
+
+        <div class="error-message" *ngIf="forwardError">
+          {{ forwardError }}
+        </div>
+
+        <div class="request-actions">
+          <button
+            class="approve-btn"
+            type="button"
+            [disabled]="forwardingRequestId === forwardRequestTarget.id || forwardTargetUserId === null"
+            (click)="confirmForwardRequest()"
+          >
+            {{ forwardingRequestId === forwardRequestTarget.id ? 'Forwarding...' : 'Confirm Forward' }}
+          </button>
+          <button
+            class="secondary-btn"
+            type="button"
+            [disabled]="forwardingRequestId === forwardRequestTarget.id"
+            (click)="closeForwardModal()"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Request review</h2>
+        <p>Requests are used when finished work needs to be reopened. Approve only when the reason is clear.</p>
+      </div>
+    </div>
+
+    <div class="filters-card">
+      <div class="filter-group">
+        <span class="filter-label">Show</span>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'All'"
+          (click)="setViewFilter('All')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'Waiting for my review'"
+          (click)="setViewFilter('Waiting for my review')"
+        >
+          Waiting for my review
+          <span *ngIf="waitingReviewCount > 0">{{ waitingReviewCount }}</span>
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'Sent by me'"
+          (click)="setViewFilter('Sent by me')"
+        >
+          Sent by me
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'Pending'"
+          (click)="setViewFilter('Pending')"
+        >
+          Pending
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'Approved'"
+          (click)="setViewFilter('Approved')"
+        >
+          Approved
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedViewFilter === 'Rejected'"
+          (click)="setViewFilter('Rejected')"
+        >
+          Rejected
+        </button>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Type</span>
+        <button
+          type="button"
+          [class.active]="selectedTypeFilter === 'All'"
+          (click)="setTypeFilter('All')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedTypeFilter === 'Tasks'"
+          (click)="setTypeFilter('Tasks')"
+        >
+          Tasks
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedTypeFilter === 'Production Jobs'"
+          (click)="setTypeFilter('Production Jobs')"
+        >
+          Production Jobs
+        </button>
+        <button
+          type="button"
+          [class.active]="selectedTypeFilter === 'Orders'"
+          (click)="setTypeFilter('Orders')"
+        >
+          Orders
+        </button>
+      </div>
+    </div>
+
+    <div class="error-message" *ngIf="actionError">
+      {{ actionError }}
+    </div>
+
+    <span class="table-count">{{ visibleRequests.length }} Requests</span>
+
+    <div class="success-message" *ngIf="actionSuccess">
+      {{ actionSuccess }}
+    </div>
+
+    <div class="requests-list" *ngIf="visibleRequests.length > 0; else noRequests">
+      <article
+        class="request-card"
+        [class.focused-card]="isFocusedRequest(request.id)"
+        *ngFor="let request of visibleRequests; trackBy: trackByRequestId"
+      >
+        <div class="request-main">
+          <div class="request-heading">
+            <h2>{{ request.title }}</h2>
+            <span class="type-badge">{{ getRequestTypeLabel(request.type) }}</span>
+            <span
+              class="status-badge"
+              [class.pending]="request.status === 'Pending'"
+              [class.approved]="request.status === 'Approved'"
+              [class.rejected]="request.status === 'Rejected'"
+              [class.cancelled]="request.status === 'Cancelled'"
+            >
+              {{ request.status }}
+            </span>
+          </div>
+
+          <p>{{ request.message }}</p>
+
+          <div class="request-meta">
+            <span>{{ getRequestAudienceLabel(request) }}</span>
+            <span *ngIf="isWaitingForMyReview(request)">
+              From {{ getUserName(request.requesterUserId) }}
+            </span>
+            <span *ngIf="isSentByMe(request)">To {{ getUserName(request.targetUserId) }}</span>
+            <span>{{ getRequestDate(request) }}</span>
+            <button class="related-link" type="button" (click)="openRelatedRecord(request)">
+              {{ getRelatedLabel(request) }}
+            </button>
+            <button class="related-link" type="button" (click)="toggleRequestActivity(request.id)">
+              {{ expandedRequestId === request.id ? 'Hide history' : 'View history' }}
+            </button>
+          </div>
+
+          <div class="resolution-note" *ngIf="request.resolutionNote">
+            <span class="detail-label">Note</span>
+            <strong>{{ request.resolutionNote }}</strong>
+          </div>
+
+          <div class="request-meta" *ngIf="request.resolvedAt">
+            <span>Reviewed {{ getResolvedDate(request) }}</span>
+            <span *ngIf="request.resolvedByUserId">
+              By {{ getUserName(request.resolvedByUserId) }}
+            </span>
+          </div>
+
+          <div class="activity-section" *ngIf="expandedRequestId === request.id">
+            <h3>Recent Activity</h3>
+            <app-activity-list
+              [activities]="getRequestActivity(request.id)"
+              [isLoading]="isRequestActivityLoading(request.id)"
+              [compact]="true"
+              emptyMessage="No recent activity for this request yet."
+            ></app-activity-list>
+          </div>
+        </div>
+
+        <div class="review-panel" *ngIf="canReviewRequest(request)">
+          <div class="authority-warning" *ngIf="getAuthorityWarning(request)">
+            {{ getAuthorityWarning(request) }}
+          </div>
+
+          <label [for]="'resolution-note-' + request.id">Reason</label>
+          <textarea
+            [id]="'resolution-note-' + request.id"
+            rows="3"
+            placeholder="Add a short note"
+            [(ngModel)]="resolutionNotes[request.id]"
+          ></textarea>
+
+          <div class="request-actions">
+            <button
+              class="approve-btn"
+              type="button"
+              *ngIf="canApproveRequest(request)"
+              [disabled]="updatingRequestId === request.id"
+              (click)="approveRequest(request)"
+            >
+              {{ updatingRequestId === request.id ? 'Updating...' : 'Approve' }}
+            </button>
+
+            <button
+              class="approve-btn"
+              type="button"
+              *ngIf="canForwardRequest(request)"
+              [disabled]="updatingRequestId === request.id"
+              (click)="openForwardModal(request)"
+            >
+              Forward to authorized user
+            </button>
+
+            <button
+              class="reject-btn"
+              type="button"
+              [disabled]="updatingRequestId === request.id"
+              (click)="rejectRequest(request)"
+            >
+              {{ updatingRequestId === request.id ? 'Updating...' : 'Reject' }}
+            </button>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <ng-template #noRequests>
+      <div class="empty-state">{{ getEmptyRequestMessage() }}</div>
+    </ng-template>
+  </ng-container>
+</div>

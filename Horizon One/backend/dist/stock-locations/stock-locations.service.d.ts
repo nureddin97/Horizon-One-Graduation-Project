@@ -1,0 +1,84 @@
+import { OnModuleInit } from '@nestjs/common';
+import { Model } from 'mongoose';
+import { Product } from '../products/schemas/product.schema';
+import { User } from '../users/schemas/user.schema';
+import { ActivityLogService } from '../activity-log/activity-log.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { InventoryMovementDocument } from '../inventory-movements/schemas/inventory-movement.schema';
+import { CountersService } from '../counters/counters.service';
+import { CreateStockLocationDto } from './dto/create-stock-location.dto';
+import { CreateStockTransferDto } from './dto/create-stock-transfer.dto';
+import { ReverseStockTransferDto } from './dto/reverse-stock-transfer.dto';
+import { StockBalanceDocument } from './schemas/stock-balance.schema';
+import { StockLocation, StockLocationDocument } from './schemas/stock-location.schema';
+import { StockTransfer, StockTransferDocument } from './schemas/stock-transfer.schema';
+export type StockLocationBalanceView = {
+    locationId: number;
+    locationName: string;
+    locationCode?: string;
+    quantity: number;
+    isDefault: boolean;
+    status: string;
+};
+export type StockBalanceChangeResult = {
+    item: Product;
+    location: StockLocation;
+    aggregateStockBefore: number;
+    aggregateStockAfter: number;
+    locationStockBefore: number;
+    locationStockAfter: number;
+};
+export declare class StockLocationsService implements OnModuleInit {
+    private readonly locationModel;
+    private readonly balanceModel;
+    private readonly transferModel;
+    private readonly itemModel;
+    private readonly userModel;
+    private readonly movementModel;
+    private readonly countersService;
+    private readonly activityLogService;
+    private readonly notificationsService;
+    constructor(locationModel: Model<StockLocationDocument>, balanceModel: Model<StockBalanceDocument>, transferModel: Model<StockTransferDocument>, itemModel: Model<Product>, userModel: Model<User>, movementModel: Model<InventoryMovementDocument>, countersService: CountersService, activityLogService: ActivityLogService, notificationsService: NotificationsService);
+    onModuleInit(): Promise<void>;
+    private round;
+    private ensureManager;
+    private ensureCanView;
+    private ensureCanOperateStock;
+    private normalizeLabels;
+    private normalizeLocationText;
+    private getLocationCountry;
+    private getLocationState;
+    private getCurrentUserOrThrow;
+    ensureDefaultLocationsAndBalances(): Promise<void>;
+    ensureDefaultLocation(companyId?: number, createdByUserId?: number | null): Promise<StockLocation>;
+    private migrateItemsToDefaultLocation;
+    private createBalance;
+    findAll(currentUserIdHeader: string): Promise<StockLocation[]>;
+    findLookup(currentUserIdHeader: string, assignedOnly?: boolean): Promise<Partial<StockLocation>[]>;
+    create(dto: CreateStockLocationDto, currentUserIdHeader: string): Promise<StockLocation>;
+    update(id: number, dto: CreateStockLocationDto, currentUserIdHeader: string): Promise<StockLocation>;
+    deactivate(id: number, currentUserIdHeader: string): Promise<StockLocation>;
+    getLocationOrDefault(companyId: number, locationId?: number | null): Promise<StockLocation>;
+    getItemLocationBalances(companyId: number, itemId: number): Promise<StockLocationBalanceView[]>;
+    getBalancesByItemIds(companyId: number, itemIds: number[]): Promise<Map<number, StockLocationBalanceView[]>>;
+    getAvailableQuantity(companyId: number, itemId: number, locationId?: number | null): Promise<{
+        location: StockLocation;
+        quantity: number;
+    }>;
+    adjustStockBalance(input: {
+        companyId: number;
+        itemId: number;
+        locationId?: number | null;
+        quantityChange: number;
+    }): Promise<StockBalanceChangeResult>;
+    syncItemAggregateStock(companyId: number, itemId: number): Promise<number>;
+    createTransfer(dto: CreateStockTransferDto, currentUserIdHeader: string): Promise<StockTransfer>;
+    private createTransferRecord;
+    private createTransferMovement;
+    reverseTransfer(id: number, dto: ReverseStockTransferDto, currentUserIdHeader: string): Promise<{
+        message: string;
+        transfer: StockTransfer;
+    }>;
+    private notifyManagersOfTransferReversal;
+    findTransfers(currentUserIdHeader: string): Promise<StockTransfer[]>;
+}

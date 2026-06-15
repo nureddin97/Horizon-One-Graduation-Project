@@ -1,0 +1,43 @@
+- Implemented notification foundation with unread tracking and event hooks
+- improve header access filters navigation and unread 
+
+- by Nureddin.
+- add activity log foundation with history views and recent activity 
+- upgrade to real password and jwt authentication.. demo password "Password123!"
+- introduce items foundation with product and material types
+- add product recipe foundation and production material requirements
+- connect production completion and reopen to material stock movement
+- connect production completion and reopen to finished product stock output
+- add stock movement history and manual stock adjustment foundation
+
+
+- 25.04.2026
+- add readiness and overdue visibility across tasks production orders and dashboard
+- expand reopen approvals for production jobs and orders with stronger visibility
+
+
+- 28.04.2026
+- add management overview page with operational summaries and attention sections
+- harden workflow consistency and stabilize cross-module behavior
+
+- 1.05.2026
+- add export and print foundation across operational pages and record views
+
+- 2.05.2026
+- add units of measure foundation across inventory orders and production
+- add suppliers and purchase order foundation with stock receiving
+- add incoming stock visibility partial receiving and replenishment shortcuts
+- add supplier-material links and purchase suggestion foundation
+
+=======================================================
+
+commits: (not commited yet) 30/5/2026
+- add undo and reversal foundation
+- add quotation and estimates workflow foundation
+- group sidebar modules
+- add delivery and shipment tracking foundation
+- add company financial tracking foundation
+- add customer order payment tracking
+- add advanced CRM customer profiles
+- add accessibility management foundation
+- add global workspace search

@@ -1,0 +1,221 @@
+<div class="app-layout" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="app-sidebar">
+    <div class="sidebar-brand-row">
+      <a class="sidebar-logo-link" routerLink="/dashboard" aria-label="Horizon One dashboard">
+        <img
+          class="sidebar-logo"
+          src="assets/brand/horizon-one-logo-full.svg"
+          alt=""
+          aria-hidden="true"
+        />
+        <span class="sidebar-brand-name">Horizon One</span>
+      </a>
+
+      <button
+        class="sidebar-toggle"
+        type="button"
+        (click)="toggleSidebar()"
+        [attr.aria-label]="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        [attr.title]="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+      >
+        <img
+          [src]="
+            sidebarCollapsed
+              ? 'assets/icons/navigation/icon-menu-expand.svg'
+              : 'assets/icons/navigation/icon-menu-collapse.svg'
+          "
+          alt=""
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+
+    <div class="company-card">
+      <img src="assets/icons/navigation/icon-workspace-company.svg" alt="" aria-hidden="true" />
+      <span>
+        <small>Company</small>
+        <strong>{{ currentUser?.company?.name || 'Company workspace' }}</strong>
+      </span>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Main navigation">
+      <a
+        *ngIf="dashboardNavItem as dashboard"
+        class="sidebar-dashboard-link"
+        [routerLink]="dashboard.path"
+        routerLinkActive="active-link"
+        [attr.title]="dashboard.label"
+      >
+        <img class="nav-icon" [src]="dashboard.iconPath" alt="" aria-hidden="true" />
+        <span class="nav-label">{{ dashboard.label }}</span>
+      </a>
+
+      <section
+        class="sidebar-nav-group"
+        *ngFor="let group of visibleNavGroups; trackBy: trackNavGroup"
+        [class.group-open]="group.isOpen"
+        [class.group-active]="group.isActive"
+      >
+        <button
+          class="sidebar-group-toggle"
+          type="button"
+          (click)="toggleGroup(group.label)"
+          [attr.aria-expanded]="group.isOpen"
+          [attr.title]="group.label"
+        >
+          <span class="sidebar-group-title">{{ group.label }}</span>
+          <span class="sidebar-group-chevron" aria-hidden="true">&gt;</span>
+        </button>
+        <ul>
+          <li *ngFor="let item of group.items; trackBy: trackNavItem">
+            <a [routerLink]="item.path" routerLinkActive="active-link" [attr.title]="item.label">
+              <img class="nav-icon" [src]="item.iconPath" alt="" aria-hidden="true" />
+              <span class="nav-label">{{ item.label }}</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+    </nav>
+
+    <div class="sidebar-profile" *ngIf="currentUser">
+      <img src="assets/icons/header/icon-profile-user.svg" alt="" aria-hidden="true" />
+      <span class="sidebar-profile-copy">
+        <strong>{{ currentUser.name }}</strong>
+        <small>{{ getCurrentUserRoleLabel() }}</small>
+      </span>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-header">
+      <div class="header-search" role="search" #globalSearchBox>
+        <button
+          class="header-search-submit"
+          type="button"
+          (click)="runGlobalSearch()"
+          aria-label="Search workspace"
+        >
+          <img src="assets/icons/forms/icon-search.svg" alt="" aria-hidden="true" />
+        </button>
+        <input
+          type="search"
+          placeholder="Search workspace"
+          aria-label="Search workspace"
+          autocomplete="off"
+          [(ngModel)]="globalSearchQuery"
+          (focus)="onGlobalSearchFocus()"
+          (input)="onGlobalSearchInput()"
+          (keydown)="handleGlobalSearchKeydown($event)"
+        />
+
+        <section class="global-search-panel" *ngIf="shouldShowGlobalSearchPanel()">
+          <div class="global-search-tools">
+            <label for="global-search-module">Search in</label>
+            <select
+              id="global-search-module"
+              [(ngModel)]="selectedGlobalSearchModule"
+              (change)="onGlobalSearchModuleChange()"
+            >
+              <option
+                *ngFor="let option of globalSearchModuleOptions"
+                [ngValue]="option.value"
+              >
+                {{ option.label }}
+              </option>
+            </select>
+          </div>
+
+          <div class="global-search-state" *ngIf="isGlobalSearchLoading">
+            Searching workspace...
+          </div>
+
+          <div class="global-search-state error" *ngIf="!isGlobalSearchLoading && globalSearchError">
+            {{ globalSearchError }}
+          </div>
+
+          <ng-container
+            *ngIf="
+              !isGlobalSearchLoading &&
+              !globalSearchError
+            "
+          >
+            <div
+              class="global-search-state"
+              *ngIf="hasGlobalSearchRun && getGlobalSearchResultCount() === 0"
+            >
+              No results found.
+            </div>
+
+            <div
+              class="global-search-group"
+              *ngFor="let group of globalSearchGroups; trackBy: trackSearchGroup"
+            >
+              <div class="global-search-group-title">
+                <span>{{ group.moduleLabel }}</span>
+                <small>{{ group.results.length }}</small>
+              </div>
+
+              <button
+                class="global-search-result"
+                type="button"
+                *ngFor="let result of group.results; trackBy: trackSearchResult"
+                (click)="openGlobalSearchResult(result)"
+              >
+                <span class="global-search-result-main">
+                  <strong>{{ result.title }}</strong>
+                  <span class="status-pill" *ngIf="result.status">{{ result.status }}</span>
+                </span>
+                <small>{{ result.subtitle || result.entityType }}</small>
+              </button>
+            </div>
+          </ng-container>
+        </section>
+      </div>
+
+      <div class="header-actions">
+        <button
+          class="notifications-button"
+          type="button"
+          (click)="openRequests()"
+          title="Requests"
+        >
+          <img src="assets/icons/header/icon-requests-approval.svg" alt="" aria-hidden="true" />
+          <span>Requests</span>
+          <span class="header-badge" *ngIf="(pendingRequestCount$ | async) as pendingRequestCount">
+            {{ pendingRequestCount }}
+          </span>
+        </button>
+
+        <button
+          class="notifications-button"
+          type="button"
+          (click)="openNotifications()"
+          title="Notifications"
+        >
+          <img src="assets/icons/header/icon-bell.svg" alt="" aria-hidden="true" />
+          <span>Notifications</span>
+          <span class="header-badge" *ngIf="(unreadNotificationCount$ | async) as unreadNotificationCount">
+            {{ unreadNotificationCount }}
+          </span>
+        </button>
+
+        <div class="current-user" *ngIf="currentUser">
+          <img src="assets/icons/header/icon-profile-user.svg" alt="" aria-hidden="true" />
+          <span class="current-user-copy">
+            <span class="current-user-name">{{ currentUser.name }}</span>
+            <span class="current-user-role">{{ getCurrentUserRoleLabel() }}</span>
+          </span>
+        </div>
+
+        <button class="logout-button" type="button" (click)="logout()" title="Logout">
+          <img src="assets/icons/header/icon-logout.svg" alt="" aria-hidden="true" />
+          <span>Logout</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>

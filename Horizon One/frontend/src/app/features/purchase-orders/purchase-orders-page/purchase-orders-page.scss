@@ -1,0 +1,410 @@
+.purchase-orders-page {
+  padding: 24px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.page-header p {
+  margin: 6px 0 0;
+  color: #666;
+}
+
+.page-header-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.add-btn,
+.save-btn,
+.secondary-btn,
+.export-btn {
+  border: none;
+  background-color: #212a47;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.secondary-btn,
+.export-btn,
+.edit-btn,
+.remove-item-btn {
+  border: 1px solid #d0d5dd;
+  background: #ffffff;
+  color: #212a47;
+}
+
+.add-form-card,
+.items-builder-card,
+.items-table-card,
+.table-card,
+.details-table-card,
+.notes-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.add-form-card {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.items-builder-card,
+.items-table-card,
+.details-table-card {
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.item-grid {
+  align-items: end;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-group label {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea,
+.toolbar input,
+.toolbar select {
+  padding: 10px 12px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.readonly-value {
+  min-height: 39px;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  background: #f8f9fb;
+  color: #212a47;
+}
+
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.toolbar input {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.toolbar select {
+  min-width: 180px;
+}
+
+.table-card {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+thead {
+  background-color: #f8f9fb;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 1px solid #eeeeee;
+  font-size: 14px;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.payment-badge {
+  display: inline-flex;
+  margin-left: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #eef6ff;
+  color: #234a88;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-badge.draft {
+  background: #f2f4f7;
+  color: #344054;
+}
+
+.status-badge.pending-approval {
+  background: #fff7e6;
+  color: #b26a00;
+}
+
+.status-badge.approved {
+  background: #e8f7ee;
+  color: #1f7a3f;
+}
+
+.status-badge.rejected {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.status-badge.ordered {
+  background: #fff7e6;
+  color: #b26a00;
+}
+
+.status-badge.partially-received {
+  background: #eef6ff;
+  color: #234a88;
+}
+
+.status-badge.received {
+  background: #e8f7ee;
+  color: #1f7a3f;
+}
+
+.status-badge.cancelled {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.actions-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.payment-grid {
+  margin-top: 14px;
+}
+
+.edit-btn,
+.remove-item-btn,
+.cancel-btn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.cancel-btn {
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  color: #212a47;
+}
+
+.delete-btn {
+  border: none;
+  background-color: #b42318;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.approval-modal-backdrop,
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  padding: 20px;
+  background: rgb(15 23 42 / 45%);
+  overflow-y: auto;
+}
+
+.approval-modal,
+.modal-card {
+  width: min(520px, 100%);
+  margin: 8vh auto 0;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.refund-summary,
+.nested-table {
+  margin-top: 12px;
+}
+
+.order-total-box {
+  margin-top: 16px;
+  text-align: right;
+  font-size: 16px;
+}
+
+.generated-order-note,
+.stock-note,
+.cell-subtext {
+  color: #667085;
+  font-size: 13px;
+}
+
+.field-error,
+.error-message {
+  color: #b42318;
+  font-size: 13px;
+}
+
+.error-message,
+.success-message {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.compact-message {
+  margin-top: 8px;
+  padding: 0;
+}
+
+.success-message {
+  border: 1px solid #b9dfc8;
+  background: #edf8f1;
+  color: #1f7a3f;
+}
+
+.invalid-field {
+  border-color: #b42318 !important;
+}
+
+.loading-box,
+.error-box,
+.info-banner {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.loading-box {
+  background-color: #f8f9fb;
+  border: 1px solid #e5e7eb;
+}
+
+.error-box {
+  background-color: #fdecec;
+  border: 1px solid #f5c2c7;
+  color: #b42318;
+}
+
+.info-banner {
+  background: #eef6ff;
+  border: 1px solid #cfe0ff;
+  color: #234a88;
+}
+
+.details-row td {
+  background: #fcfdff;
+}
+
+.details-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.detail-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.detail-card span {
+  display: block;
+  color: #667085;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.detail-card strong {
+  font-size: 15px;
+}
+
+.notes-card {
+  padding: 16px;
+}
+
+.notes-card p {
+  margin: 8px 0 0;
+  color: #475467;
+}
+
+.link-button {
+  border: none;
+  background: transparent;
+  color: #1b787f;
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0;
+}
+
+.focused-row {
+  background: #f7fbff;
+}
+
+.empty-state {
+  text-align: center;
+  color: #777;
+}
+
+.full-width {
+  margin-top: 16px;
+}

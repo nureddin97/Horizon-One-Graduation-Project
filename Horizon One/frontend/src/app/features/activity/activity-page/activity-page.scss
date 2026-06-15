@@ -1,0 +1,62 @@
+.activity-page {
+  padding: 24px;
+}
+
+.page-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.page-header p {
+  margin: 6px 0 0;
+  color: #666;
+}
+
+.filters-card {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 14px;
+}
+
+.filters-card label {
+  display: grid;
+  gap: 6px;
+  min-width: 190px;
+}
+
+.filters-card span {
+  color: #475467;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.filters-card select {
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.error-box {
+  margin-bottom: 16px;
+  border: 1px solid #f5c2c7;
+  border-radius: 8px;
+  background-color: #fdecec;
+  color: #b42318;
+  padding: 12px 14px;
+  font-size: 14px;
+}

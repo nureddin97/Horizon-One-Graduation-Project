@@ -1,0 +1,319 @@
+<div class="reports-page">
+  <div class="page-header">
+    <div>
+      <h1>Reports</h1>
+      <p>Review orders, purchases, production, inventory, suppliers, and returns with safe currency totals.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="add-btn"
+        type="button"
+        [disabled]="!hasActiveReportData"
+        (click)="exportActiveReport()"
+      >
+        Export CSV
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading reports...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    <span>{{ loadError }}</span>
+    <button class="retry-btn" type="button" (click)="loadReports()">Retry</button>
+  </div>
+
+  <ng-container *ngIf="!isLoading && (!loadError || reportWarnings.length < 9)">
+    <div class="warning-box" *ngIf="reportWarnings.length > 0">
+      <strong>Some report data could not be loaded.</strong>
+      <span *ngFor="let warning of reportWarnings">{{ warning }}</span>
+    </div>
+
+    <div class="report-tabs">
+      <button
+        type="button"
+        *ngFor="let tab of reportTabs"
+        [class.active]="activeReport === tab.key"
+        (click)="selectReport(tab.key)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <div class="filter-card">
+      <div class="section-heading-row">
+        <div>
+          <h2>{{ activeReportLabel }} report</h2>
+          <p>Exports use these filters and keep money grouped by currency.</p>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group" *ngIf="showDateFilters">
+          <label for="dateFrom">From date</label>
+          <input id="dateFrom" type="date" [(ngModel)]="dateFrom" />
+        </div>
+
+        <div class="form-group" *ngIf="showDateFilters">
+          <label for="dateTo">To date</label>
+          <input id="dateTo" type="date" [(ngModel)]="dateTo" />
+        </div>
+
+        <div class="form-group" *ngIf="showStatusFilter">
+          <label for="statusFilter">Status</label>
+          <select id="statusFilter" [(ngModel)]="statusFilter">
+            <option *ngFor="let status of statusOptions" [ngValue]="status">{{ status }}</option>
+          </select>
+        </div>
+
+        <div class="form-group" *ngIf="showCurrencyFilter">
+          <label for="currencyFilter">Currency</label>
+          <select id="currencyFilter" [(ngModel)]="currencyFilter">
+            <option *ngFor="let currency of currencyOptions" [ngValue]="currency">{{ currency }}</option>
+          </select>
+        </div>
+
+        <div class="form-group" *ngIf="showSupplierFilter">
+          <label for="supplierFilter">Supplier</label>
+          <select id="supplierFilter" [(ngModel)]="supplierFilter">
+            <option value="All">All suppliers</option>
+            <option *ngFor="let supplier of suppliers" [ngValue]="supplier.id + ''">
+              {{ supplier.name }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group" *ngIf="showInventoryFilters">
+          <label for="itemTypeFilter">Item type</label>
+          <select id="itemTypeFilter" [(ngModel)]="itemTypeFilter">
+            <option value="All">All types</option>
+            <option value="Product">Products</option>
+            <option value="Material">Materials</option>
+          </select>
+        </div>
+
+        <div class="form-group" *ngIf="showInventoryFilters">
+          <label for="stockLevelFilter">Stock level</label>
+          <select id="stockLevelFilter" [(ngModel)]="stockLevelFilter">
+            <option value="All">All stock levels</option>
+            <option value="In Stock">In stock</option>
+            <option value="Low Stock">Low stock</option>
+            <option value="Out of Stock">Out of stock</option>
+          </select>
+        </div>
+
+        <div class="form-group" *ngIf="showInventoryFilters || activeReport === 'production'">
+          <label for="locationFilter">Location</label>
+          <select id="locationFilter" [(ngModel)]="locationFilter">
+            <option value="All">All locations</option>
+            <option *ngFor="let location of stockLocations" [ngValue]="location.id + ''">
+              {{ location.name }}
+            </option>
+          </select>
+        </div>
+      </div>
+
+      <div class="success-message" *ngIf="exportMessage">{{ exportMessage }}</div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-card" *ngFor="let card of activeSummaryCards">
+        <h3>{{ card.label }}</h3>
+        <p>{{ card.value }}</p>
+        <span *ngIf="card.note">{{ card.note }}</span>
+        <strong *ngIf="card.warning">{{ card.warning }}</strong>
+      </div>
+    </div>
+
+    <div class="currency-note" *ngIf="activeMoneySummary as moneySummary">
+      <span>Original totals: {{ formatMoneyTotals(moneySummary.totals) }}</span>
+      <strong *ngIf="moneySummary.missingRates.length > 0">
+        Some totals cannot be converted until exchange rates are added.
+      </strong>
+      <span *ngIf="moneySummary.missingRates.length === 0">
+        Base total uses {{ baseCurrency }} with exact exchange rates where needed.
+      </span>
+    </div>
+
+    <div class="report-count-row" [ngSwitch]="activeReport">
+      <span class="table-count" *ngSwitchCase="'orders'">{{ filteredOrders.length }} Orders</span>
+      <span class="table-count" *ngSwitchCase="'purchases'">{{ filteredPurchaseOrders.length }} Purchase Orders</span>
+      <span class="table-count" *ngSwitchCase="'production'">{{ filteredProductionJobs.length }} Production Jobs</span>
+      <span class="table-count" *ngSwitchCase="'inventory'">{{ filteredItems.length }} Items</span>
+      <span class="table-count" *ngSwitchCase="'suppliers'">{{ filteredSuppliers.length }} Suppliers</span>
+      <span class="table-count" *ngSwitchCase="'returns'">{{ filteredReturns.length }} Returns</span>
+    </div>
+
+    <div class="table-card" [ngSwitch]="activeReport">
+      <table *ngSwitchCase="'orders'">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Payment</th>
+            <th>Total</th>
+            <th>Paid</th>
+            <th>Remaining</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let order of filteredOrders">
+            <td>{{ order.orderNumber }}</td>
+            <td>{{ order.customerName }}</td>
+            <td>{{ formatDate(order.orderDate) }}</td>
+            <td><span class="status-badge">{{ order.status }}</span></td>
+            <td><span class="status-badge">{{ getOrderPaymentStatus(order) }}</span></td>
+            <td>{{ formatMoney(order.totalAmount, order.currency) }}</td>
+            <td>{{ formatMoney(order.paidAmount || 0, order.currency) }}</td>
+            <td>{{ formatMoney(order.remainingAmount ?? order.totalAmount, order.currency) }}</td>
+          </tr>
+          <tr *ngIf="filteredOrders.length === 0">
+            <td colspan="8" class="empty-state">No orders match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table *ngSwitchCase="'purchases'">
+        <thead>
+          <tr>
+            <th>Purchase order</th>
+            <th>Supplier</th>
+            <th>Status</th>
+            <th>Expected</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let purchaseOrder of filteredPurchaseOrders">
+            <td>{{ purchaseOrder.purchaseOrderNumber }}</td>
+            <td>{{ purchaseOrder.supplierName }}</td>
+            <td><span class="status-badge">{{ purchaseOrder.status }}</span></td>
+            <td>{{ formatDate(purchaseOrder.expectedDate) }}</td>
+            <td>{{ formatMoney(purchaseOrder.totalAmount, purchaseOrder.currency) }}</td>
+          </tr>
+          <tr *ngIf="filteredPurchaseOrders.length === 0">
+            <td colspan="5" class="empty-state">No purchase orders match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table *ngSwitchCase="'production'">
+        <thead>
+          <tr>
+            <th>Production job</th>
+            <th>Status</th>
+            <th>Readiness</th>
+            <th>Related orders</th>
+            <th>Produced items</th>
+            <th>Location</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let job of filteredProductionJobs">
+            <td>{{ job.jobNumber }}</td>
+            <td><span class="status-badge">{{ job.status }}</span></td>
+            <td>{{ getReadinessLabel(job) }}</td>
+            <td>{{ getRelatedOrdersLabel(job) }}</td>
+            <td>{{ getProducedItemsLabel(job) }}</td>
+            <td>{{ job.outputLocationName || '-' }}</td>
+          </tr>
+          <tr *ngIf="filteredProductionJobs.length === 0">
+            <td colspan="6" class="empty-state">No production jobs match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table *ngSwitchCase="'inventory'">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Type</th>
+            <th>Stock</th>
+            <th>Minimum</th>
+            <th>Status</th>
+            <th>Stock by location</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of filteredItems">
+            <td>
+              <strong>{{ item.name }}</strong>
+              <span class="cell-subtext">{{ item.sku }}</span>
+            </td>
+            <td>{{ item.itemType }}</td>
+            <td>{{ formatQuantity(item.stock, item.unit) }}</td>
+            <td>{{ formatQuantity(item.minimumStockLevel, item.unit) }}</td>
+            <td><span class="status-badge">{{ item.stockStatus }}</span></td>
+            <td>{{ getLocationStockLabel(item) }}</td>
+          </tr>
+          <tr *ngIf="filteredItems.length === 0">
+            <td colspan="6" class="empty-state">No inventory items match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table *ngSwitchCase="'suppliers'">
+        <thead>
+          <tr>
+            <th>Supplier</th>
+            <th>Linked materials</th>
+            <th>Open POs</th>
+            <th>Pending approval</th>
+            <th>Late deliveries</th>
+            <th>Ordered amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let supplier of filteredSuppliers">
+            <td>
+              <strong>{{ supplier.name }}</strong>
+              <span class="cell-subtext">{{ supplier.analytics?.performanceLabel || supplier.status }}</span>
+            </td>
+            <td>
+              {{ supplier.analytics?.linkedMaterialCount ?? 0 }}
+              <span class="cell-subtext">
+                Preferred: {{ supplier.analytics?.preferredMaterialCount ?? 0 }}
+              </span>
+            </td>
+            <td>{{ supplier.analytics?.openPurchaseOrders ?? 0 }}</td>
+            <td>{{ supplier.analytics?.pendingApprovalPurchaseOrders ?? 0 }}</td>
+            <td>{{ supplier.analytics?.lateReceivedCount ?? 0 }}</td>
+            <td>{{ formatMoneyTotals(supplier.analytics?.totalOrderedByCurrency ?? []) }}</td>
+          </tr>
+          <tr *ngIf="filteredSuppliers.length === 0">
+            <td colspan="6" class="empty-state">No suppliers match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table *ngSwitchCase="'returns'">
+        <thead>
+          <tr>
+            <th>Return</th>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Status</th>
+            <th>Refund</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let customerReturn of filteredReturns">
+            <td>{{ customerReturn.returnNumber }}</td>
+            <td>{{ customerReturn.orderNumber }}</td>
+            <td>{{ customerReturn.customerName }}</td>
+            <td><span class="status-badge">{{ customerReturn.status }}</span></td>
+            <td>
+              {{ customerReturn.refundStatus }} -
+              {{ formatMoney(customerReturn.refundAmount, customerReturn.refundCurrency) }}
+            </td>
+          </tr>
+          <tr *ngIf="filteredReturns.length === 0">
+            <td colspan="5" class="empty-state">No returns match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

@@ -1,0 +1,63 @@
+<div class="login-page">
+  <section class="login-panel">
+    <div class="login-card">
+      <img
+        class="login-logo"
+        src="assets/brand/horizon-one-logo-full.svg"
+        alt="Horizon One"
+      />
+      <p class="login-eyebrow">Welcome back</p>
+      <h1>Sign in to Horizon One</h1>
+      <p class="subtitle">Manage orders, production, stock, and daily work from one place.</p>
+
+      <form (ngSubmit)="login()">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            name="email"
+            placeholder="Enter your email"
+            [(ngModel)]="email"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            type="password"
+            name="password"
+            placeholder="Enter your password"
+            [(ngModel)]="password"
+          />
+        </div>
+
+        <div class="error-message" *ngIf="formError">
+          {{ formError }}
+        </div>
+
+        <button type="submit" [disabled]="isLoading">
+          {{ isLoading ? 'Signing in...' : 'Sign in' }}
+        </button>
+
+        <p class="auth-switch">
+          Need a workspace?
+          <a routerLink="/signup">Create a company account</a>
+        </p>
+      </form>
+    </div>
+  </section>
+
+  <section class="login-hero" aria-label="Horizon One overview">
+    <img
+      class="login-hero-preview"
+      src="assets/illustrations/login-hero-preview.png"
+      alt="Horizon One dashboard preview"
+    />
+    <div class="login-hero-copy">
+      <h2>Easy-to-use dashboard for managing your operation.</h2>
+      <p>Track work, stock, purchasing, approvals, and activity in a clear workspace.</p>
+    </div>
+  </section>
+</div>

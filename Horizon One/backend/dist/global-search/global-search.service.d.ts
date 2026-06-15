@@ -1,0 +1,66 @@
+import { Model } from 'mongoose';
+import { Customer } from '../customers/schemas/customer.schema';
+import { FinancialRecord } from '../financial-records/schemas/financial-record.schema';
+import { InventoryMovement } from '../inventory-movements/schemas/inventory-movement.schema';
+import { Order } from '../orders/schemas/order.schema';
+import { Product } from '../products/schemas/product.schema';
+import { ProductionJob } from '../production-jobs/schemas/production-job.schema';
+import { PurchaseOrder } from '../purchase-orders/schemas/purchase-order.schema';
+import { Quotation } from '../quotations/schemas/quotation.schema';
+import { AppRequest } from '../requests/schemas/request.schema';
+import { CustomerReturn } from '../returns/schemas/return.schema';
+import { Shipment } from '../shipments/schemas/shipment.schema';
+import { StockLocation } from '../stock-locations/schemas/stock-location.schema';
+import { StockTransfer } from '../stock-locations/schemas/stock-transfer.schema';
+import { Supplier } from '../suppliers/schemas/supplier.schema';
+import { Task } from '../tasks/schemas/task.schema';
+import { User } from '../users/schemas/user.schema';
+type SearchResult = {
+    id: number;
+    title: string;
+    subtitle: string;
+    status?: string;
+    date?: string | null;
+    route: string;
+    entityType: string;
+    matchedField?: string;
+};
+type SearchGroup = {
+    moduleKey: string;
+    moduleLabel: string;
+    results: SearchResult[];
+};
+type SearchResponse = {
+    query: string;
+    minLength: number;
+    limitPerModule: number;
+    groups: SearchGroup[];
+};
+export declare class GlobalSearchService {
+    private readonly customerModel;
+    private readonly financialRecordModel;
+    private readonly inventoryMovementModel;
+    private readonly orderModel;
+    private readonly productModel;
+    private readonly productionJobModel;
+    private readonly purchaseOrderModel;
+    private readonly quotationModel;
+    private readonly requestModel;
+    private readonly returnModel;
+    private readonly shipmentModel;
+    private readonly stockLocationModel;
+    private readonly stockTransferModel;
+    private readonly supplierModel;
+    private readonly taskModel;
+    private readonly userModel;
+    constructor(customerModel: Model<Customer>, financialRecordModel: Model<FinancialRecord>, inventoryMovementModel: Model<InventoryMovement>, orderModel: Model<Order>, productModel: Model<Product>, productionJobModel: Model<ProductionJob>, purchaseOrderModel: Model<PurchaseOrder>, quotationModel: Model<Quotation>, requestModel: Model<AppRequest>, returnModel: Model<CustomerReturn>, shipmentModel: Model<Shipment>, stockLocationModel: Model<StockLocation>, stockTransferModel: Model<StockTransfer>, supplierModel: Model<Supplier>, taskModel: Model<Task>, userModel: Model<User>);
+    search(currentUser: User, rawQuery: string, rawModule?: string): Promise<SearchResponse>;
+    private buildSearchConfigs;
+    private searchConfig;
+    private escapeRegex;
+    private normalizeModuleFilter;
+    private rankResult;
+    private joinTitle;
+    private itemNames;
+}
+export {};

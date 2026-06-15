@@ -1,0 +1,372 @@
+<div class="suppliers-page">
+  <div class="page-header">
+    <div>
+      <h1>Suppliers</h1>
+      <p>Keep your material suppliers organized in one place.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="edit-btn"
+        type="button"
+        [disabled]="filteredSuppliers.length === 0"
+        (click)="exportSuppliers()"
+      >
+        Export CSV
+      </button>
+
+      <button
+        class="add-btn"
+        type="button"
+        *ngIf="canEditSuppliers"
+        [class.cancel-toggle]="showAddForm"
+        (click)="toggleAddForm()"
+      >
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading suppliers...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Supplier setup</h2>
+        <p>Add suppliers here, then connect them to materials from the Items page.</p>
+      </div>
+    </div>
+
+    <form
+      class="add-form-card"
+      *ngIf="showAddForm"
+      [formGroup]="supplierForm"
+      (ngSubmit)="saveSupplier()"
+    >
+      <h2>{{ isEditMode ? 'Edit Supplier' : 'Add Supplier' }}</h2>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            formControlName="name"
+            [class.invalid-field]="
+              supplierForm.get('name')?.invalid && supplierForm.get('name')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              supplierForm.get('name')?.hasError('required') &&
+              supplierForm.get('name')?.touched
+            "
+          >
+            Supplier name is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="contactPerson">Contact person</label>
+          <input id="contactPerson" type="text" formControlName="contactPerson" />
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            [class.invalid-field]="
+              supplierForm.get('email')?.invalid && supplierForm.get('email')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              supplierForm.get('email')?.hasError('email') &&
+              supplierForm.get('email')?.touched
+            "
+          >
+            Please enter a valid email address.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone</label>
+          <input id="phone" type="text" formControlName="phone" />
+        </div>
+
+        <div class="form-group">
+          <label for="address">Address</label>
+          <input id="address" type="text" formControlName="address" />
+        </div>
+
+        <div class="form-group">
+          <label for="status">Status</label>
+          <select id="status" formControlName="status">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group full-width">
+        <label for="notes">Notes</label>
+        <textarea id="notes" rows="3" formControlName="notes"></textarea>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update Supplier' : 'Save Supplier' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search suppliers..." [(ngModel)]="searchTerm" />
+
+      <select [(ngModel)]="selectedStatus">
+        <option *ngFor="let status of statusOptions" [ngValue]="status">
+          {{ status }}
+        </option>
+      </select>
+      <span class="table-count">{{ filteredSuppliers.length }} Suppliers</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Contact</th>
+            <th>Linked materials</th>
+            <th>Open POs</th>
+            <th>Pending approval</th>
+            <th>Last order</th>
+            <th>Status</th>
+            <th>Performance</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let supplier of filteredSuppliers; trackBy: trackSupplier">
+            <tr
+              class="clickable-detail-row"
+              [class.focused-row]="focusedSupplierId === supplier.id || expandedSupplierId === supplier.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedSupplierId === supplier.id"
+              (click)="toggleSupplierDetails(supplier.id)"
+              (keydown.enter)="toggleSupplierDetails(supplier.id)"
+              (keydown.space)="toggleSupplierDetails(supplier.id); $event.preventDefault()"
+            >
+              <td>{{ supplier.id }}</td>
+              <td>
+                <strong>{{ supplier.name }}</strong>
+                <div class="cell-subtext" *ngIf="supplier.notes">{{ supplier.notes }}</div>
+              </td>
+              <td>{{ supplier.contactPerson || '-' }}</td>
+              <td>
+                {{ supplier.analytics?.linkedMaterialCount ?? 0 }}
+                <span class="cell-subtext">
+                  {{ supplier.analytics?.preferredMaterialCount ?? 0 }} preferred
+                </span>
+              </td>
+              <td>{{ supplier.analytics?.openPurchaseOrders ?? 0 }}</td>
+              <td>{{ supplier.analytics?.pendingApprovalPurchaseOrders ?? 0 }}</td>
+              <td>{{ formatDate(supplier.analytics?.lastPurchaseOrderDate) }}</td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class.active]="supplier.status === 'Active'"
+                  [class.inactive]="supplier.status === 'Inactive'"
+                >
+                  {{ supplier.status }}
+                </span>
+              </td>
+              <td>
+                <span [class]="getSupplierBadgeClass(supplier)">
+                  {{ getSupplierBadge(supplier) }}
+                </span>
+              </td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button class="edit-btn" type="button" *ngIf="canEditSuppliers" (click)="startEdit(supplier)">Edit</button>
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canEditSuppliers"
+                  (click)="deleteSupplier(supplier)"
+                  [disabled]="deletingSupplierId === supplier.id"
+                >
+                  {{ deletingSupplierId === supplier.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedSupplierId === supplier.id" class="details-row">
+              <td colspan="10">
+                <div class="supplier-details-panel">
+                  <div class="analytics-section" *ngIf="supplier.analytics as analytics">
+                    <h3>Supplier analytics</h3>
+
+                    <div class="analytics-grid">
+                      <div class="analytics-card">
+                        <span>Purchase orders</span>
+                        <strong>{{ analytics.totalPurchaseOrders }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Open POs</span>
+                        <strong>{{ analytics.openPurchaseOrders }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Pending approval</span>
+                        <strong>{{ analytics.pendingApprovalPurchaseOrders }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Received POs</span>
+                        <strong>{{ analytics.receivedPurchaseOrders }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Linked materials</span>
+                        <strong>{{ analytics.linkedMaterialCount }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Preferred materials</span>
+                        <strong>{{ analytics.preferredMaterialCount }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Last order</span>
+                        <strong>{{ formatDate(analytics.lastPurchaseOrderDate) }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Last received</span>
+                        <strong>{{ formatDateTime(analytics.lastReceivedDate) }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>On-time deliveries</span>
+                        <strong>{{ analytics.onTimeReceivedCount }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Late deliveries</span>
+                        <strong>{{ analytics.lateReceivedCount }}</strong>
+                      </div>
+                      <div class="analytics-card">
+                        <span>Average delay</span>
+                        <strong>
+                          {{ analytics.averageDelayDays == null ? '-' : analytics.averageDelayDays + ' days' }}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div class="analytics-panel">
+                      <h4>Ordered amount</h4>
+                      <p>{{ formatMoneyTotals(analytics.totalOrderedByCurrency) }}</p>
+                      <p *ngIf="getBaseEquivalentText(supplier)">
+                        {{ getBaseEquivalentText(supplier) }}
+                      </p>
+                      <p class="rate-warning" *ngIf="getMissingRateText(supplier)">
+                        {{ getMissingRateText(supplier) }}
+                      </p>
+                    </div>
+
+                    <div class="details-table-card">
+                      <h4>Linked materials</h4>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Material</th>
+                            <th>Usual price</th>
+                            <th>MOQ</th>
+                            <th>Lead time</th>
+                            <th>Preferred</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr *ngFor="let material of analytics.linkedMaterials">
+                            <td>
+                              {{ material.materialName }}
+                              <span class="cell-subtext">{{ material.materialSku }}</span>
+                            </td>
+                            <td>
+                              {{
+                                material.defaultUnitPrice == null
+                                  ? '-'
+                                  : formatMoney(material.defaultUnitPrice, material.defaultUnitPriceCurrency)
+                              }}
+                            </td>
+                            <td>
+                              {{
+                                material.minimumOrderQuantity == null
+                                  ? '-'
+                                  : formatQuantity(material.minimumOrderQuantity, material.materialUnit)
+                              }}
+                            </td>
+                            <td>
+                              {{ material.leadTimeDays == null ? '-' : material.leadTimeDays + ' days' }}
+                            </td>
+                            <td>{{ material.preferredSupplier ? 'Preferred' : '-' }}</td>
+                          </tr>
+                          <tr *ngIf="analytics.linkedMaterials.length === 0">
+                            <td colspan="5" class="empty-state">No linked materials yet.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div class="details-table-card">
+                      <h4>Recent purchase orders</h4>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Purchase order</th>
+                            <th>Status</th>
+                            <th>Order date</th>
+                            <th>Total</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr *ngFor="let purchaseOrder of analytics.recentPurchaseOrders">
+                            <td>{{ purchaseOrder.purchaseOrderNumber }}</td>
+                            <td>{{ purchaseOrder.status }}</td>
+                            <td>{{ formatDate(purchaseOrder.orderDate) }}</td>
+                            <td>{{ formatMoney(purchaseOrder.totalAmount, purchaseOrder.currency) }}</td>
+                          </tr>
+                          <tr *ngIf="analytics.recentPurchaseOrders.length === 0">
+                            <td colspan="4" class="empty-state">No purchase orders yet.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="supplier"
+                    [entityId]="supplier.id"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredSuppliers.length === 0">
+            <td colspan="10" class="empty-state">
+              No suppliers yet. Add one before connecting materials to purchasing.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

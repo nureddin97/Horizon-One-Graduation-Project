@@ -1,0 +1,174 @@
+<div class="record-print-page">
+  <div class="loading-box" *ngIf="isLoading">Loading order summary...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError && order as currentOrder">
+    <div class="record-print-controls">
+      <a class="record-back-link" routerLink="/orders" [queryParams]="{ focus: currentOrder.id }">
+        Back to orders
+      </a>
+
+      <button class="export-btn" type="button" (click)="printRecord()">Print</button>
+    </div>
+
+    <header class="record-hero">
+      <div>
+        <span class="record-kicker">Order summary</span>
+        <h1>{{ currentOrder.orderNumber }}</h1>
+        <p>{{ currentOrder.customerName }}</p>
+      </div>
+
+      <div class="record-generated">
+        <span>Prepared</span>
+        <strong>{{ generatedAtLabel }}</strong>
+      </div>
+    </header>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Order information</h2>
+          <p>A clean summary for review, follow-up, or printing.</p>
+        </div>
+        <span class="record-badge">{{ currentOrder.status }}</span>
+      </div>
+
+      <div class="record-summary-grid">
+        <article>
+          <span>Customer</span>
+          <strong>{{ currentOrder.customerName }}</strong>
+        </article>
+        <article>
+          <span>Order date</span>
+          <strong>{{ formatDate(currentOrder.orderDate) }}</strong>
+        </article>
+        <article>
+          <span>Created by</span>
+          <strong>{{ getCreatedByUserName(currentOrder.createdByUserId) }}</strong>
+        </article>
+        <article>
+          <span>Total amount</span>
+          <strong>{{ formatMoney(currentOrder.totalAmount, currentOrder.currency) }}</strong>
+        </article>
+        <article>
+          <span>Items</span>
+          <strong>{{ currentOrder.items.length }}</strong>
+        </article>
+        <article>
+          <span>Completion</span>
+          <strong>{{ isReadyToComplete() ? 'Ready to complete' : 'Needs follow-up' }}</strong>
+        </article>
+      </div>
+
+      <div
+        class="record-note"
+        [class.success-note]="isReadyToComplete()"
+        [class.warning-note]="!isReadyToComplete()"
+      >
+        <ng-container *ngIf="isReadyToComplete(); else orderNeedsAttention">
+          Production and related tasks are complete.
+        </ng-container>
+
+        <ng-template #orderNeedsAttention>
+          <strong>Needs attention:</strong>
+          {{ getReadinessReasons().join(' ') }}
+        </ng-template>
+      </div>
+    </section>
+
+    <section class="record-section">
+      <div class="record-section-heading">
+        <div>
+          <h2>Order items</h2>
+          <p>Products included in this order.</p>
+        </div>
+      </div>
+
+      <table class="record-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>SKU</th>
+            <th>Quantity</th>
+            <th>Unit price</th>
+            <th>Line total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of currentOrder.items">
+            <td>{{ item.productName }}</td>
+            <td>{{ item.sku }}</td>
+            <td>{{ formatQuantity(item.quantity, item.productUnit) }}</td>
+            <td>{{ formatMoney(item.unitPrice, item.currency || currentOrder.currency) }}</td>
+            <td>{{ formatMoney(item.lineTotal, item.currency || currentOrder.currency) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="record-section" *ngIf="canShowLinkedWork">
+      <div class="record-section-heading">
+        <div>
+          <h2>Production summary</h2>
+          <p>Linked production progress and order readiness.</p>
+        </div>
+      </div>
+
+      <div class="record-summary-grid">
+        <article>
+          <span>Production job</span>
+          <strong>{{ productionJob?.jobNumber || 'No production job' }}</strong>
+        </article>
+        <article>
+          <span>Production status</span>
+          <strong>{{ productionJob?.status || '-' }}</strong>
+        </article>
+        <article>
+          <span>Production due date</span>
+          <strong>{{ formatDate(productionJob?.dueDate || null) }}</strong>
+        </article>
+        <article>
+          <span>Task progress</span>
+          <strong>{{ getCompletedTaskCount() }} complete / {{ getIncompleteTaskCount() }} open</strong>
+        </article>
+      </div>
+    </section>
+
+    <section class="record-section" *ngIf="canShowLinkedWork">
+      <div class="record-section-heading">
+        <div>
+          <h2>Related tasks</h2>
+          <p>Work linked directly to this order or through production.</p>
+        </div>
+      </div>
+
+      <div class="record-empty-state" *ngIf="relatedTasks.length === 0">
+        No related tasks are linked to this order.
+      </div>
+
+      <table class="record-table" *ngIf="relatedTasks.length > 0">
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Assigned to</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Due date</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let task of relatedTasks">
+            <td>{{ task.title }}</td>
+            <td>{{ getAssignedUserName(task.assignedUserId) }}</td>
+            <td>{{ task.status }}</td>
+            <td>{{ task.priority }}</td>
+            <td>{{ formatDate(task.dueDate) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </ng-container>
+</div>

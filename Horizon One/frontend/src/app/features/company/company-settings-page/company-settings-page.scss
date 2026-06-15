@@ -1,0 +1,198 @@
+.company-settings-page {
+  display: grid;
+  gap: 14px;
+}
+
+.info-panel {
+  background: #212a47;
+  border-radius: 16px;
+  color: #ffffff;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 16px;
+}
+
+.info-panel span {
+  color: rgba(255, 255, 255, 0.72);
+  display: block;
+  font-size: 13px;
+}
+
+.info-panel strong {
+  display: block;
+  font-size: 18px;
+  margin-top: 4px;
+}
+
+.content-card {
+  align-items: end;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 16px 34px rgba(33, 42, 71, 0.08);
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+label {
+  display: grid;
+  gap: 6px;
+}
+
+label span {
+  color: #212a47;
+  font-weight: 800;
+}
+
+input,
+select {
+  border: 1px solid #d4d4d4;
+  border-radius: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+input[type='color'] {
+  padding: 4px;
+}
+
+.section-heading h2 {
+  margin: 0;
+}
+
+.section-heading p,
+.empty-state {
+  color: #667085;
+  margin: 4px 0 0;
+}
+
+.table-wrapper {
+  border: 1px solid #eef0f4;
+  border-radius: 14px;
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  border-bottom: 1px solid #eef0f4;
+  padding: 10px 12px;
+  text-align: start;
+}
+
+th {
+  background: #f8fafc;
+  color: #212a47;
+  font-size: 13px;
+}
+
+button {
+  background: #212a47;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 800;
+  min-height: 40px;
+  padding: 0 18px;
+  width: fit-content;
+}
+
+.danger-button {
+  background: #b42318;
+}
+
+.secondary-button {
+  background: #eef0f4;
+  color: #212a47;
+}
+
+.label-form {
+  align-items: end;
+}
+
+.label-badge,
+.legacy-label {
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  margin-inline-end: 6px;
+  padding: 6px 9px;
+}
+
+.legacy-label {
+  background: #667085;
+}
+
+.color-preview {
+  border: 1px solid #d4d4d4;
+  border-radius: 999px;
+  display: inline-block;
+  height: 18px;
+  margin-inline-end: 8px;
+  vertical-align: middle;
+  width: 18px;
+}
+
+.modal-backdrop {
+  align-items: flex-start;
+  background: rgba(33, 42, 71, 0.42);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 72px 18px;
+  position: fixed;
+  z-index: 1000;
+}
+
+.confirm-modal {
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 54px rgba(33, 42, 71, 0.22);
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  padding: 20px;
+  width: min(100%, 520px);
+}
+
+.confirm-modal h2,
+.confirm-modal p {
+  margin: 0;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.success-message {
+  background: rgba(40, 189, 186, 0.14);
+  border: 1px solid rgba(40, 189, 186, 0.32);
+  border-radius: 12px;
+  color: #1b787f;
+  padding: 10px 12px;
+}
+
+@media (max-width: 760px) {
+  .info-panel,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

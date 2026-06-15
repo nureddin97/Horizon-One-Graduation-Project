@@ -1,0 +1,216 @@
+<div class="stock-transfers-page">
+  <div class="page-header">
+    <div>
+      <h1>Stock Transfers</h1>
+      <p>Move stock from one location to another.</p>
+    </div>
+  </div>
+
+  <form class="add-form-card" *ngIf="canEditStockTransfers" [formGroup]="transferForm" (ngSubmit)="createTransfer()">
+    <div class="section-heading-row">
+      <div>
+        <h2>Transfer Stock</h2>
+        <p>Choose a source first, then move one or more items to the destination.</p>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="fromLocation">Source location</label>
+        <select id="fromLocation" formControlName="fromLocationId">
+          <option [ngValue]="null">Choose location</option>
+          <option *ngFor="let location of locations" [ngValue]="location.id">
+            {{ location.name }}
+          </option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="toLocation">Destination location</label>
+        <select id="toLocation" formControlName="toLocationId">
+          <option [ngValue]="null">Choose location</option>
+          <option *ngFor="let location of locations" [ngValue]="location.id">
+            {{ location.name }}
+          </option>
+        </select>
+      </div>
+
+      <div class="form-group full-width">
+        <label for="transferReason">Reason</label>
+        <input id="transferReason" type="text" formControlName="reason" />
+      </div>
+    </div>
+
+    <div class="transfer-lines-card">
+      <div class="section-heading-row">
+        <div>
+          <h3>Transfer items</h3>
+          <p *ngIf="!selectedSourceLocationId">Select source location to view source stock.</p>
+          <p *ngIf="selectedSourceLocationId">
+            Available stock is shown for {{ getLocationName(selectedSourceLocationId) }}.
+          </p>
+        </div>
+        <button class="secondary-btn" type="button" (click)="addTransferLine()">Add line</button>
+      </div>
+
+      <div class="transfer-line-grid" *ngFor="let line of transferLines; let index = index">
+        <label class="form-group">
+          <span>Item</span>
+          <select [(ngModel)]="line.itemId" [ngModelOptions]="{ standalone: true }">
+            <option [ngValue]="null">Choose item</option>
+            <option *ngFor="let item of items" [ngValue]="item.id">
+              {{ item.name }} - {{ item.sku }}
+            </option>
+          </select>
+          <small *ngIf="getAvailableAtSource(line) !== null">
+            Available at source:
+            {{ formatQuantity(getAvailableAtSource(line), getLineItem(line)?.unit) }}
+          </small>
+        </label>
+
+        <label class="form-group">
+          <span>Quantity</span>
+          <input
+            type="number"
+            min="0"
+            [(ngModel)]="line.quantity"
+            [ngModelOptions]="{ standalone: true }"
+            [step]="getQuantityStep(getLineItem(line)?.unit)"
+            [inputMode]="getQuantityInputMode(getLineItem(line)?.unit)"
+          />
+          <small *ngIf="getLineItem(line)">Unit: {{ getLineItem(line)?.unit }}</small>
+        </label>
+
+        <button class="delete-btn remove-line-btn" type="button" (click)="removeTransferLine(index)">
+          Remove
+        </button>
+      </div>
+    </div>
+
+    <div class="transfer-summary" *ngIf="hasValidTransferSummary">
+      <strong>Transfer summary</strong>
+      <span>{{ getLocationName(selectedSourceLocationId) }} to {{ getLocationName(selectedDestinationLocationId) }}</span>
+      <span>{{ transferLines.length }} item line(s)</span>
+      <ul>
+        <li *ngFor="let line of transferLines">
+          {{ getLineItem(line)?.name || 'Select item' }}:
+          {{ formatQuantity(line.quantity, getLineItem(line)?.unit) }}
+        </li>
+      </ul>
+    </div>
+
+    <div class="error-message" *ngIf="formError">{{ formError }}</div>
+    <div class="success-message" *ngIf="successMessage">{{ successMessage }}</div>
+
+    <div class="form-actions">
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Transferring...' : 'Transfer stock' }}
+      </button>
+    </div>
+  </form>
+
+  <div class="reverse-panel" *ngIf="canEditStockTransfers && reversePanelTransfer">
+    <div>
+      <h2>Reverse stock transfer</h2>
+      <p>
+        Reversing this transfer will move
+        <strong>{{ formatQuantity(reversePanelTransfer.quantity, reversePanelTransfer.itemUnit) }}</strong>
+        of <strong>{{ reversePanelTransfer.itemName }}</strong>
+        from <strong>{{ reversePanelTransfer.toLocationName }}</strong>
+        back to <strong>{{ reversePanelTransfer.fromLocationName }}</strong>.
+      </p>
+    </div>
+
+    <label class="form-group full-width">
+      <span>Reversal reason</span>
+      <input type="text" [(ngModel)]="reversalReason" />
+    </label>
+
+    <div class="error-message" *ngIf="reversalError">{{ reversalError }}</div>
+
+    <div class="form-actions">
+      <button
+        class="danger-btn"
+        type="button"
+        [disabled]="reversingTransferId === reversePanelTransfer.id"
+        (click)="reverseTransfer()"
+      >
+        {{ reversingTransferId === reversePanelTransfer.id ? 'Reversing...' : 'Reverse transfer' }}
+      </button>
+      <button class="secondary-btn" type="button" (click)="cancelReverseTransfer()">Cancel</button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading stock transfers...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">{{ loadError }}</div>
+
+  <div class="table-card" *ngIf="!isLoading && !loadError">
+    <div class="toolbar compact-toolbar">
+      <input type="search" placeholder="Search transfers" [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedLocationId">
+        <option value="All">All locations</option>
+        <option *ngFor="let location of locations" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+      <span class="table-count">{{ filteredTransfers.length }} Stock Transfers</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>From</th>
+          <th>To</th>
+          <th>Quantity</th>
+          <th>Date</th>
+          <th>By</th>
+          <th>Reason</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          *ngFor="let transfer of filteredTransfers"
+          [id]="'stock-transfer-row-' + transfer.id"
+          [class.focused-row]="focusedTransferId === transfer.id"
+        >
+          <td>
+            <strong>{{ transfer.itemName }}</strong>
+            <span class="cell-subtext">{{ transfer.itemUnit }}</span>
+          </td>
+          <td><span class="row-badge from-badge">{{ transfer.fromLocationName }}</span></td>
+          <td><span class="row-badge to-badge">{{ transfer.toLocationName }}</span></td>
+          <td><strong>{{ formatQuantity(transfer.quantity, transfer.itemUnit) }}</strong></td>
+          <td>{{ formatDateTime(transfer.createdAt) }}</td>
+          <td>{{ transfer.createdByName || '-' }}</td>
+          <td>{{ transfer.reason || '-' }}</td>
+          <td>
+            <span class="row-badge" [class.reversed-badge]="transfer.status === 'Reversed'">
+              {{ getTransferStatusLabel(transfer) }}
+            </span>
+            <span class="cell-subtext" *ngIf="transfer.reversalReason">
+              {{ transfer.reversalReason }}
+            </span>
+          </td>
+          <td>
+            <button
+              class="danger-link-btn"
+              type="button"
+              *ngIf="canReverseTransfer(transfer)"
+              (click)="startReverseTransfer(transfer)"
+            >
+              Reverse
+            </button>
+            <span class="cell-subtext" *ngIf="!canReverseTransfer(transfer)">
+              Reversed by {{ transfer.reversedByName || '-' }}
+            </span>
+          </td>
+        </tr>
+        <tr *ngIf="filteredTransfers.length === 0">
+          <td colspan="9" class="empty-state">No stock transfers yet.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

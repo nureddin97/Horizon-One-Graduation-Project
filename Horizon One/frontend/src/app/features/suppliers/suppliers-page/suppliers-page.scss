@@ -1,0 +1,284 @@
+.suppliers-page {
+  padding: 24px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.page-header p {
+  margin: 6px 0 0;
+  color: #666;
+}
+
+.page-header-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.add-btn,
+.save-btn {
+  border: none;
+  background-color: #212a47;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.add-form-card,
+.table-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.add-form-card {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-group label {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea,
+.toolbar input,
+.toolbar select {
+  padding: 10px 12px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.toolbar input {
+  flex: 1 1 260px;
+}
+
+.toolbar select {
+  min-width: 180px;
+}
+
+.full-width {
+  margin-bottom: 16px;
+}
+
+.table-card {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+thead {
+  background-color: #f8f9fb;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 1px solid #eeeeee;
+  font-size: 14px;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status-badge.active {
+  background-color: #e8f7ee;
+  color: #1f7a3f;
+}
+
+.status-badge.inactive {
+  background-color: #fdecec;
+  color: #b42318;
+}
+
+.actions-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.edit-btn {
+  border: 1px solid #dcdcdc;
+  background: white;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.supplier-badge {
+  display: inline-block;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+
+.supplier-badge.has-pending-approvals,
+.supplier-badge.late-deliveries {
+  background: #fff7e6;
+  color: #b26a00;
+}
+
+.supplier-badge.active-supplier {
+  background: #e8f7ee;
+  color: #1f7a3f;
+}
+
+.delete-btn {
+  border: none;
+  background-color: #b42318;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.field-error,
+.error-message {
+  color: #b42318;
+  font-size: 13px;
+}
+
+.error-message {
+  margin-bottom: 12px;
+}
+
+.invalid-field {
+  border-color: #b42318 !important;
+}
+
+.loading-box,
+.error-box,
+.info-banner {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.loading-box {
+  background-color: #f8f9fb;
+  border: 1px solid #e5e7eb;
+}
+
+.error-box {
+  background-color: #fdecec;
+  border: 1px solid #f5c2c7;
+  color: #b42318;
+}
+
+.info-banner {
+  background: #eef6ff;
+  border: 1px solid #cfe0ff;
+  color: #234a88;
+}
+
+.cell-subtext {
+  margin-top: 4px;
+  color: #667085;
+  font-size: 12px;
+}
+
+.focused-row {
+  background: #f7fbff;
+}
+
+.empty-state {
+  text-align: center;
+  color: #777;
+}
+
+.details-row td {
+  background: #fbfcfd;
+}
+
+.supplier-details-panel {
+  padding: 10px 0;
+}
+
+.analytics-section {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.analytics-section h3,
+.analytics-section h4 {
+  margin: 0;
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.analytics-card,
+.analytics-panel,
+.details-table-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.analytics-card span {
+  display: block;
+  color: #667085;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.rate-warning {
+  color: #b42318;
+  font-weight: 700;
+}

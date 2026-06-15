@@ -1,0 +1,392 @@
+<div class="customers-page">
+  <div class="page-header">
+    <div>
+      <h1>Customers</h1>
+      <p>Keep customer profiles, addresses, labels, and related history ready.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button class="export-btn" type="button" [disabled]="filteredCustomers.length === 0" (click)="exportCustomers()">
+        Export CSV
+      </button>
+      <button
+        class="add-btn"
+        type="button"
+        *ngIf="canEditCustomers"
+        [class.cancel-toggle]="showAddForm"
+        (click)="toggleAddForm()"
+      >
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading customers...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <form
+      class="add-form-card"
+      *ngIf="showAddForm"
+      [formGroup]="customerForm"
+      (ngSubmit)="saveCustomer()"
+    >
+      <h2>{{ isEditMode ? 'Edit Customer' : 'Add Customer' }}</h2>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="customerType">Type</label>
+          <select id="customerType" formControlName="customerType">
+            <option value="Company">Company</option>
+            <option value="Individual">Individual</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            formControlName="name"
+            [class.invalid-field]="customerForm.get('name')?.invalid && customerForm.get('name')?.touched"
+          />
+          <div class="field-error" *ngIf="customerForm.get('name')?.hasError('required') && customerForm.get('name')?.touched">
+            Name is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="surname">Surname</label>
+          <input id="surname" type="text" formControlName="surname" />
+        </div>
+
+        <div class="form-group">
+          <label for="companyName">Company name</label>
+          <input id="companyName" type="text" formControlName="companyName" />
+        </div>
+
+        <div class="form-group">
+          <label for="taxNumber">Tax number</label>
+          <input id="taxNumber" type="text" formControlName="taxNumber" />
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            [class.invalid-field]="customerForm.get('email')?.invalid && customerForm.get('email')?.touched"
+          />
+          <div class="field-error" *ngIf="customerForm.get('email')?.hasError('required') && customerForm.get('email')?.touched">
+            Email is required.
+          </div>
+          <div class="field-error" *ngIf="customerForm.get('email')?.hasError('email') && customerForm.get('email')?.touched">
+            Please enter a valid email address.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Primary phone</label>
+          <input
+            id="phone"
+            type="text"
+            formControlName="phone"
+            [class.invalid-field]="customerForm.get('phone')?.invalid && customerForm.get('phone')?.touched"
+          />
+          <div class="field-error" *ngIf="customerForm.get('phone')?.hasError('required') && customerForm.get('phone')?.touched">
+            Phone is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="secondaryPhone">Secondary phone</label>
+          <input id="secondaryPhone" type="text" formControlName="secondaryPhone" />
+        </div>
+
+        <div class="form-group">
+          <label for="website">Website</label>
+          <input id="website" type="text" formControlName="website" />
+        </div>
+
+        <div class="form-group">
+          <label for="defaultPaymentTerms">Payment terms</label>
+          <input id="defaultPaymentTerms" type="text" formControlName="defaultPaymentTerms" placeholder="Net 15, prepaid..." />
+        </div>
+
+        <div class="form-group">
+          <label for="status">Status</label>
+          <select id="status" formControlName="status">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+
+        <div class="form-group form-group-full">
+          <label for="notes">Notes</label>
+          <textarea id="notes" rows="3" formControlName="notes"></textarea>
+        </div>
+      </div>
+
+      <section class="profile-section">
+        <div class="section-heading-row">
+          <h3>Labels</h3>
+        </div>
+        <div class="label-picker" *ngIf="availableLabels.length > 0; else noManagedLabels">
+          <button
+            class="label-option"
+            type="button"
+            *ngFor="let label of availableLabels"
+            [class.selected]="customerLabels.includes(label)"
+            [style.borderColor]="getLabelColor(label)"
+            (click)="toggleLabel(label)"
+          >
+            <span class="label-dot" [style.background]="getLabelColor(label)"></span>
+            {{ label }}
+          </button>
+        </div>
+        <ng-template #noManagedLabels>
+          <span class="detail-subtext">Add reusable labels in Company Settings.</span>
+        </ng-template>
+        <div class="tag-list">
+          <span class="tag-chip" *ngFor="let label of customerLabels" [style.background]="getLabelColor(label)">
+            {{ label }}
+            <button type="button" (click)="removeLabel(label)">x</button>
+          </span>
+          <span class="detail-subtext" *ngIf="customerLabels.length === 0">No labels yet.</span>
+        </div>
+      </section>
+
+      <section class="profile-section">
+        <div class="section-heading-row">
+          <h3>Addresses</h3>
+        </div>
+        <div class="address-grid">
+          <input type="text" placeholder="Title" [(ngModel)]="addressDraft.title" [ngModelOptions]="{ standalone: true }" />
+          <select [(ngModel)]="addressDraft.country" [ngModelOptions]="{ standalone: true }" (ngModelChange)="onAddressCountryChange()">
+            <option *ngFor="let country of countries" [value]="country">{{ country }}</option>
+          </select>
+          <select *ngIf="addressDraft.country !== 'Other'" [(ngModel)]="addressDraft.state" [ngModelOptions]="{ standalone: true }">
+            <option *ngFor="let state of getAvailableStates(addressDraft.country)" [value]="state">{{ state }}</option>
+          </select>
+          <input *ngIf="addressDraft.country === 'Other'" type="text" placeholder="State" [(ngModel)]="addressDraft.state" [ngModelOptions]="{ standalone: true }" />
+          <input type="text" placeholder="Address" [(ngModel)]="addressDraft.address" [ngModelOptions]="{ standalone: true }" />
+          <input type="text" placeholder="Phone" [(ngModel)]="addressDraft.phone" [ngModelOptions]="{ standalone: true }" />
+        </div>
+        <div class="form-actions">
+          <button class="secondary-btn" type="button" (click)="addAddress()">Add address</button>
+        </div>
+
+        <div class="address-list" *ngIf="customerAddresses.length > 0">
+          <div class="address-item" *ngFor="let address of customerAddresses; let index = index">
+            <strong>{{ address.title }} <span *ngIf="address.isDefault">(default)</span></strong>
+            <span>{{ getAddressSummary(address) }}</span>
+            <small>{{ getAddressPhone(address) || 'No phone' }}</small>
+            <div class="address-actions">
+              <button class="secondary-btn" type="button" *ngIf="!address.isDefault" (click)="markDefaultAddress(index)">Make default</button>
+              <button class="delete-btn" type="button" (click)="removeAddress(index)">Remove</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update' : 'Save' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search customers, labels, address..." [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedStatus">
+        <option value="All">All statuses</option>
+        <option value="Active">Active</option>
+        <option value="Inactive">Inactive</option>
+      </select>
+      <select [(ngModel)]="selectedType">
+        <option value="All">All types</option>
+        <option value="Company">Company</option>
+        <option value="Individual">Individual</option>
+      </select>
+      <select [(ngModel)]="selectedLabel">
+        <option value="All">All labels</option>
+        <option *ngFor="let label of availableLabels" [value]="label">{{ label }}</option>
+      </select>
+      <select [(ngModel)]="selectedSort">
+        <option value="oldest">Time: Oldest first</option>
+        <option value="newest">Time: Newest first</option>
+        <option value="name-asc">Name: A-Z</option>
+        <option value="name-desc">Name: Z-A</option>
+      </select>
+      <span class="table-count">{{ filteredCustomers.length }} Customers</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Contact</th>
+            <th>Company</th>
+            <th>Profile</th>
+            <th>Labels</th>
+            <th>Status</th>
+            <th *ngIf="showCreatedByColumn">Created By</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let customer of filteredCustomers">
+            <tr
+              [id]="'customer-row-' + customer.id"
+              class="clickable-detail-row"
+              [class.focused-row]="focusedCustomerId === customer.id || expandedCustomerId === customer.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedCustomerId === customer.id"
+              (click)="toggleCustomerDetails(customer.id)"
+              (keydown.enter)="toggleCustomerDetails(customer.id)"
+              (keydown.space)="toggleCustomerDetails(customer.id); $event.preventDefault()"
+            >
+              <td>{{ customer.id }}</td>
+              <td>
+                <strong>{{ getCustomerShortName(customer) }}</strong>
+                <span class="detail-subtext">{{ getCustomerType(customer) }}</span>
+              </td>
+              <td>
+                <strong>{{ customer.email }}</strong>
+                <span class="detail-subtext">{{ customer.phone }}</span>
+              </td>
+              <td>{{ getCustomerCompanyName(customer) }}</td>
+              <td>
+                <span>{{ getCustomerFullName(customer) }}</span>
+                <span class="detail-subtext">{{ getAddressState(getDefaultAddress(customer) || addressDraft) || 'No state' }}</span>
+              </td>
+              <td>
+                <div class="tag-list compact">
+                  <span class="tag-chip" *ngFor="let label of (customer.labels ?? []).slice(0, 3)" [style.background]="getLabelColor(label)">{{ label }}</span>
+                  <span class="detail-subtext" *ngIf="(customer.labels ?? []).length === 0">-</span>
+                </div>
+              </td>
+              <td>
+                <span class="status-badge" [class.active]="customer.status === 'Active'" [class.inactive]="customer.status === 'Inactive'">
+                  {{ customer.status }}
+                </span>
+              </td>
+              <td *ngIf="showCreatedByColumn">
+                {{ getCreatedByUserName(customer.createdByUserId) }}
+              </td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button class="edit-btn" type="button" *ngIf="canEditCustomers" (click)="startEdit(customer)">Edit</button>
+                <button class="delete-btn" type="button" *ngIf="canEditCustomers" (click)="deleteCustomer(customer)" [disabled]="deletingCustomerId === customer.id">
+                  {{ deletingCustomerId === customer.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr class="details-row" *ngIf="expandedCustomerId === customer.id">
+              <td [attr.colspan]="showCreatedByColumn ? 9 : 8">
+                <div class="customer-details-box">
+                  <div class="detail-grid">
+                    <section>
+                      <h3>Basic information</h3>
+                      <span>Type: {{ getCustomerType(customer) }}</span>
+                      <span>Full name: {{ getCustomerFullName(customer) }}</span>
+                      <span>Tax number: {{ customer.taxNumber || '-' }}</span>
+                      <span>Payment terms: {{ customer.defaultPaymentTerms || '-' }}</span>
+                    </section>
+                    <section>
+                      <h3>Contact information</h3>
+                      <span>Email: {{ customer.email }}</span>
+                      <span>Phone: {{ customer.phone }}</span>
+                      <span>Secondary: {{ customer.secondaryPhone || '-' }}</span>
+                      <span>Website: {{ customer.website || '-' }}</span>
+                    </section>
+                    <section>
+                      <h3>Payment summary</h3>
+                      <span *ngIf="getPaymentSummary(customer).length === 0">No customer orders yet.</span>
+                      <span *ngFor="let bucket of getPaymentSummary(customer)">
+                        {{ bucket.currency }} total {{ bucket.total }}, paid {{ bucket.paid }}, remaining {{ bucket.remaining }}
+                      </span>
+                      <span>{{ getPaymentStatusCounts(customer) }}</span>
+                    </section>
+                  </div>
+
+                  <section class="profile-section">
+                    <h3>Addresses/locations</h3>
+                    <div class="address-list" *ngIf="(customer.addresses ?? []).length > 0; else noAddresses">
+                      <div class="address-item" *ngFor="let address of customer.addresses">
+                        <strong>{{ address.title }} <span *ngIf="address.isDefault">(default)</span></strong>
+                        <span>{{ getAddressSummary(address) }}</span>
+                        <small>{{ getAddressPhone(address) || '-' }}</small>
+                      </div>
+                    </div>
+                    <ng-template #noAddresses>
+                      <div class="empty-state compact-empty">No addresses saved.</div>
+                    </ng-template>
+                  </section>
+
+                  <section class="profile-section">
+                    <h3>Labels/tags</h3>
+                    <div class="tag-list">
+                      <span class="tag-chip" *ngFor="let label of customer.labels ?? []" [style.background]="getLabelColor(label)">{{ label }}</span>
+                      <span class="detail-subtext" *ngIf="(customer.labels ?? []).length === 0">No labels.</span>
+                    </div>
+                  </section>
+
+                  <section class="profile-section" *ngIf="customer.notes">
+                    <h3>Notes</h3>
+                    <p>{{ customer.notes }}</p>
+                  </section>
+
+                  <div class="linked-grid">
+                    <section>
+                      <h3>Linked quotations</h3>
+                      <span *ngFor="let quotation of getCustomerQuotations(customer).slice(0, 5)">
+                        {{ quotation.quotationNumber }} - {{ quotation.status }} - {{ quotation.totalAmount }} {{ quotation.currency || '' }}
+                      </span>
+                      <span *ngIf="getCustomerQuotations(customer).length === 0">No quotations.</span>
+                    </section>
+                    <section>
+                      <h3>Linked orders</h3>
+                      <span *ngFor="let order of getCustomerOrders(customer).slice(0, 5)">
+                        {{ order.orderNumber }} - {{ order.visibleStatus || order.status }} - {{ order.totalAmount }} {{ order.currency || '' }}
+                      </span>
+                      <span *ngIf="getCustomerOrders(customer).length === 0">No orders.</span>
+                    </section>
+                    <section>
+                      <h3>Linked returns</h3>
+                      <span *ngFor="let item of getCustomerReturns(customer).slice(0, 5)">
+                        {{ item.returnNumber }} - {{ item.status }} - {{ item.refundStatus }}
+                      </span>
+                      <span *ngIf="getCustomerReturns(customer).length === 0">No returns.</span>
+                    </section>
+                    <section>
+                      <h3>Linked shipments</h3>
+                      <span *ngFor="let shipment of getCustomerShipments(customer).slice(0, 5)">
+                        {{ shipment.shipmentNumber }} - {{ shipment.status }} - {{ shipment.deliveryAddress }}
+                      </span>
+                      <span *ngIf="getCustomerShipments(customer).length === 0">No shipments.</span>
+                    </section>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredCustomers.length === 0">
+            <td [attr.colspan]="showCreatedByColumn ? 9 : 8" class="empty-state">
+              No customers match the current filters.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

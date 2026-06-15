@@ -1,0 +1,486 @@
+<div class="returns-page">
+  <div class="page-header">
+    <div>
+      <h1>Returns</h1>
+      <p>Track customer returns, returned items, and refund status.</p>
+    </div>
+    <div class="page-header-actions">
+      <button class="export-btn" type="button" [disabled]="returns.length === 0" (click)="exportReturns()">
+        Export CSV
+      </button>
+      <button class="add-btn" type="button" *ngIf="canCreateReturns" [class.cancel-toggle]="showForm" (click)="toggleForm()">
+        {{ showForm ? 'Cancel' : 'New return' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="summary-grid">
+    <div class="summary-card">
+      <span>Open returns</span>
+      <strong>{{ getOpenReturnCount() }}</strong>
+    </div>
+    <div class="summary-card">
+      <span>Total returns</span>
+      <strong>{{ returns.length }}</strong>
+    </div>
+    <div class="summary-card">
+      <span>Pending refunds</span>
+      <strong>{{ formatMoney(getPendingRefundAmount()) }}</strong>
+    </div>
+  </div>
+
+  <form class="form-card" *ngIf="showForm" (ngSubmit)="saveReturn()">
+    <h2>New return</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="returnOrder">Completed order</label>
+        <select id="returnOrder" name="draftOrderId" [(ngModel)]="draftOrderId" (change)="selectOrder()">
+          <option [ngValue]="null">Choose order</option>
+          <option *ngFor="let order of completedOrders" [ngValue]="order.id">
+            {{ order.orderNumber }} · {{ order.customerName }}
+          </option>
+        </select>
+        <div class="search-select-empty" *ngIf="completedOrders.length === 0">
+          No eligible completed orders found.
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="draftRefundCurrency">Currency</label>
+        <strong id="draftRefundCurrency" class="readonly-value">{{ draftRefundCurrency }}</strong>
+      </div>
+      <div class="form-group">
+        <label for="draftRestockLocation">Receive into</label>
+        <select id="draftRestockLocation" name="draftRestockLocationId" [(ngModel)]="draftRestockLocationId">
+          <option [ngValue]="null">Default location</option>
+          <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+            {{ location.name }}
+          </option>
+        </select>
+      </div>
+      <div class="form-group form-group-full">
+        <label for="draftNotes">Return note</label>
+        <textarea id="draftNotes" name="draftNotes" rows="2" [(ngModel)]="draftNotes"></textarea>
+      </div>
+    </div>
+
+    <div class="order-summary" *ngIf="selectedOrder">
+      <div class="order-summary-header">
+        <div>
+          <strong>{{ selectedOrder.orderNumber }}</strong>
+          <span>{{ selectedOrder.customerName }} - {{ selectedOrder.status }}</span>
+        </div>
+        <div>
+          <span>Currency</span>
+          <strong>{{ selectedOrder.currency || companyBaseCurrency }}</strong>
+        </div>
+        <div>
+          <span>Order total</span>
+          <strong>{{ formatMoney(selectedOrder.totalAmount, selectedOrder.currency) }}</strong>
+        </div>
+        <div>
+          <span>Total refund required</span>
+          <strong>{{ formatMoney(draftTotalRefund, draftRefundCurrency) }}</strong>
+        </div>
+      </div>
+      <table class="nested-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Sold</th>
+            <th>Unit price</th>
+            <th>Line total</th>
+            <th>Already returned</th>
+            <th>Returnable</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let line of draftLines">
+            <td>
+              <strong>{{ line.itemName }}</strong>
+              <span>{{ line.sku || 'No SKU' }}</span>
+            </td>
+            <td>{{ formatQuantity(line.orderedQuantity, line.unit) }}</td>
+            <td>{{ formatMoney(line.unitPrice, line.currency || draftRefundCurrency) }}</td>
+            <td>{{ formatMoney(line.lineTotal, line.currency || draftRefundCurrency) }}</td>
+            <td>{{ formatQuantity(getAlreadyReturnedQuantity(line.itemId), line.unit) }}</td>
+            <td>{{ formatQuantity(getRemainingReturnableQuantity(line), line.unit) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="line-table" *ngIf="draftLines.length > 0">
+      <h3>Return items</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Sold</th>
+            <th>Returned quantity</th>
+            <th>Restock</th>
+            <th>Line refund</th>
+            <th>Item reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let line of draftLines">
+            <td>{{ line.itemName }}</td>
+            <td>{{ formatQuantity(line.orderedQuantity, line.unit) }}</td>
+            <td>
+              <input
+                type="number"
+                min="0"
+                [attr.step]="getQuantityStep(line.unit)"
+                [attr.inputmode]="getQuantityInputMode(line.unit)"
+                [(ngModel)]="line.returnQuantity"
+                [name]="'qty-' + line.itemId"
+              />
+            </td>
+            <td>
+              <input type="checkbox" [(ngModel)]="line.restock" [name]="'restock-' + line.itemId" />
+            </td>
+            <td>
+              <input type="number" min="0" step="0.01" [(ngModel)]="line.refundAmount" [name]="'refund-' + line.itemId" />
+            </td>
+            <td>
+              <input type="text" [(ngModel)]="line.reason" [name]="'reason-' + line.itemId" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="error-message" *ngIf="formError">{{ formError }}</div>
+    <button class="save-btn" type="submit" [disabled]="isSaving">
+      {{ isSaving ? 'Saving...' : 'Save return' }}
+    </button>
+  </form>
+
+  <div class="toolbar">
+    <input type="text" placeholder="Search returns..." [(ngModel)]="searchTerm" (keyup.enter)="loadPage()" />
+    <select [(ngModel)]="selectedStatus" (change)="loadPage()">
+      <option *ngFor="let status of statusOptions" [value]="status">{{ status }}</option>
+    </select>
+    <select [(ngModel)]="selectedRefundStatus" (change)="loadPage()">
+      <option *ngFor="let status of refundStatusOptions" [value]="status">{{ status }}</option>
+    </select>
+    <select [(ngModel)]="selectedLocationId">
+      <option value="All">All locations</option>
+      <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+        {{ location.name }}
+      </option>
+    </select>
+    <button class="secondary-btn" type="button" (click)="loadPage()">Search</button>
+    <span class="table-count">{{ filteredReturns.length }} Returns</span>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading returns...</div>
+  <div class="error-message" *ngIf="actionError">{{ actionError }}</div>
+
+  <div class="modal-backdrop" *ngIf="refundPaymentReturn">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Record refund</h2>
+      <p>Record the amount refunded to the customer.</p>
+      <div class="refund-summary">
+        <strong>{{ refundPaymentReturn.returnNumber }}</strong>
+        <span>{{ refundPaymentReturn.orderNumber }} - {{ refundPaymentReturn.customerName }}</span>
+        <span>Total refund: {{ formatMoney(refundPaymentReturn.refundAmount, refundPaymentReturn.refundCurrency) }}</span>
+        <span>Already refunded: {{ formatMoney(getRefundPaidAmount(refundPaymentReturn), refundPaymentReturn.refundCurrency) }}</span>
+        <span>Remaining: {{ formatMoney(getRefundRemainingAmount(refundPaymentReturn), refundPaymentReturn.refundCurrency) }}</span>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="refundPaymentAmount">Refund amount</label>
+          <input id="refundPaymentAmount" type="number" min="0.01" step="0.01" [(ngModel)]="refundPaymentAmount" />
+        </div>
+        <div class="form-group">
+          <label for="refundPaymentCurrency">Currency</label>
+          <strong id="refundPaymentCurrency" class="readonly-value">{{ refundPaymentCurrency }}</strong>
+        </div>
+        <div class="form-group">
+          <label for="refundPaymentDate">Refund date</label>
+          <input id="refundPaymentDate" type="date" [(ngModel)]="refundPaymentDate" />
+        </div>
+        <div class="form-group">
+          <label for="refundPaymentMethod">Payment method</label>
+          <input id="refundPaymentMethod" type="text" [(ngModel)]="refundPaymentMethod" />
+        </div>
+        <div class="form-group form-group-full">
+          <label for="refundPaymentNote">Note</label>
+          <textarea id="refundPaymentNote" rows="3" [(ngModel)]="refundPaymentNote"></textarea>
+        </div>
+      </div>
+
+      <div class="error-message" *ngIf="refundPaymentError">{{ refundPaymentError }}</div>
+      <div class="form-actions">
+        <button class="save-btn" type="button" [disabled]="refundPaymentLoadingId === refundPaymentReturn.id" (click)="recordRefundPayment()">
+          {{ refundPaymentLoadingId === refundPaymentReturn.id ? 'Recording...' : 'Confirm refund' }}
+        </button>
+        <button class="delete-btn" type="button" (click)="cancelRefundPayment()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="deleteReturnTarget">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Delete return</h2>
+      <p>This will permanently remove {{ deleteReturnTarget.returnNumber }} if it has no stock or refund effects.</p>
+      <div class="error-message" *ngIf="deleteReturnError">{{ deleteReturnError }}</div>
+      <div class="form-actions">
+        <button class="delete-btn" type="button" [disabled]="deleteReturnLoadingId === deleteReturnTarget.id" (click)="deleteReturn()">
+          {{ deleteReturnLoadingId === deleteReturnTarget.id ? 'Deleting...' : 'Delete return' }}
+        </button>
+        <button class="delete-btn" type="button" (click)="cancelDeleteReturn()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="cancelReturnTarget">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Cancel return</h2>
+      <p>
+        This will cancel {{ cancelReturnTarget.returnNumber }} for
+        {{ cancelReturnTarget.orderNumber }}. The return will stay visible and can be deleted
+        afterward if it has no stock or refund effects.
+      </p>
+      <div class="error-message" *ngIf="cancelReturnError">{{ cancelReturnError }}</div>
+      <div class="form-actions">
+        <button class="delete-btn" type="button" [disabled]="cancelReturnLoadingId === cancelReturnTarget.id" (click)="confirmCancelReturn()">
+          {{ cancelReturnLoadingId === cancelReturnTarget.id ? 'Cancelling...' : 'Confirm cancel' }}
+        </button>
+        <button class="secondary-btn" type="button" (click)="closeCancelReturn()">Keep return</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="receiveReturnTarget">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Receive returned items</h2>
+      <p>
+        Returned items will be received into the selected restock location.
+      </p>
+      <div class="refund-summary">
+        <strong>{{ receiveReturnTarget.returnNumber }}</strong>
+        <span>{{ receiveReturnTarget.orderNumber }} - {{ receiveReturnTarget.customerName }}</span>
+        <span>Receive location: {{ getReceiveLocationName(receiveReturnTarget) }}</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-group form-group-full">
+          <label for="receiveNote">Receive note</label>
+          <textarea id="receiveNote" rows="3" [(ngModel)]="receiveNote"></textarea>
+        </div>
+        <div class="form-group form-group-full">
+          <label for="receiveProof">Upload image or file</label>
+          <input id="receiveProof" type="file" (change)="onReceiveProofChange($event)" />
+          <span class="note" *ngIf="receiveProofFile">{{ receiveProofFile.name }}</span>
+        </div>
+      </div>
+      <div class="error-message" *ngIf="receiveError">{{ receiveError }}</div>
+      <div class="form-actions">
+        <button class="save-btn" type="button" [disabled]="receiveLoadingId === receiveReturnTarget.id" (click)="confirmReceiveReturn()">
+          {{ receiveLoadingId === receiveReturnTarget.id ? (isUploadingReceiveProof ? 'Uploading...' : 'Receiving...') : 'Confirm receive' }}
+        </button>
+        <button class="secondary-btn" type="button" (click)="closeReceiveReturn()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="cancelRefundTarget">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Cancel refund</h2>
+      <p>Cancel {{ cancelRefundTarget.recordNumber }} so it no longer counts toward the refunded amount.</p>
+      <div class="form-group">
+        <label for="cancelRefundReason">Reason</label>
+        <input id="cancelRefundReason" type="text" [(ngModel)]="cancelRefundReason" />
+      </div>
+      <div class="error-message" *ngIf="cancelRefundError">{{ cancelRefundError }}</div>
+      <div class="form-actions">
+        <button class="delete-btn" type="button" [disabled]="cancelRefundLoadingId === cancelRefundTarget.paymentId" (click)="cancelRefundHistoryPayment()">
+          {{ cancelRefundLoadingId === cancelRefundTarget.paymentId ? 'Cancelling...' : 'Cancel refund' }}
+        </button>
+        <button class="delete-btn" type="button" (click)="closeCancelRefundPayment()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-card" *ngIf="!isLoading">
+    <table>
+      <thead>
+        <tr>
+          <th>Return</th>
+          <th>Order</th>
+          <th>Customer</th>
+          <th>Location</th>
+          <th>Status</th>
+          <th>Refund</th>
+          <th>Created</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let customerReturn of filteredReturns">
+          <tr
+            [id]="'return-row-' + customerReturn.id"
+            class="clickable-detail-row"
+            [class.focused-row]="focusedReturnId === customerReturn.id || expandedReturnId === customerReturn.id"
+            tabindex="0"
+            [attr.aria-expanded]="expandedReturnId === customerReturn.id"
+            (click)="toggleReturn(customerReturn)"
+            (keydown.enter)="toggleReturn(customerReturn)"
+            (keydown.space)="toggleReturn(customerReturn); $event.preventDefault()"
+          >
+            <td>
+              <strong>{{ customerReturn.returnNumber }}</strong>
+              <span>{{ getTotalReturnedQuantity(customerReturn) }} item(s)</span>
+            </td>
+            <td>
+              <button class="link-btn" type="button" (click)="openOrder(customerReturn); $event.stopPropagation()">
+                {{ customerReturn.orderNumber }}
+              </button>
+            </td>
+            <td>{{ customerReturn.customerName }}</td>
+            <td>{{ getReceiveLocationName(customerReturn) }}</td>
+            <td>
+              <span class="status-badge" [class]="customerReturn.status">{{ customerReturn.status }}</span>
+              <span class="refund-badge">{{ getRefundStatusLabel(customerReturn) }}</span>
+            </td>
+            <td>
+              <strong>{{ getRefundStatusLabel(customerReturn) }}</strong>
+              <span>Required: {{ formatMoney(customerReturn.refundAmount, customerReturn.refundCurrency) }}</span>
+              <span>Refunded: {{ formatMoney(getRefundPaidAmount(customerReturn), customerReturn.refundCurrency) }}</span>
+              <span>Remaining: {{ formatMoney(getRefundRemainingAmount(customerReturn), customerReturn.refundCurrency) }}</span>
+            </td>
+            <td>{{ formatDate(customerReturn.createdAt) }}</td>
+            <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+              <button class="secondary-btn" type="button" *ngIf="canManageReturns && customerReturn.status === 'Requested'" [disabled]="isActionLoading(customerReturn, 'approve')" (click)="runAction(customerReturn, 'approve')">
+                {{ isActionLoading(customerReturn, 'approve') ? 'Approving...' : 'Approve' }}
+              </button>
+              <button class="delete-btn" type="button" *ngIf="canManageReturns && customerReturn.status === 'Requested'" [disabled]="isActionLoading(customerReturn, 'reject')" (click)="runAction(customerReturn, 'reject')">
+                {{ isActionLoading(customerReturn, 'reject') ? 'Rejecting...' : 'Reject' }}
+              </button>
+              <button class="secondary-btn" type="button" *ngIf="canReceiveReturns && customerReturn.status === 'Approved'" [disabled]="isActionLoading(customerReturn, 'receive')" (click)="openReceiveReturn(customerReturn)">
+                {{ isActionLoading(customerReturn, 'receive') ? 'Receiving...' : 'Receive returned items' }}
+              </button>
+              <button class="secondary-btn" type="button" *ngIf="canRecordRefund(customerReturn)" (click)="openRefundPayment(customerReturn)">Record refund</button>
+              <button class="secondary-btn" type="button" *ngIf="canCompleteReturns && canCompleteReturn(customerReturn)" [disabled]="isActionLoading(customerReturn, 'complete')" (click)="runAction(customerReturn, 'complete')">
+                {{ isActionLoading(customerReturn, 'complete') ? 'Completing...' : 'Complete return' }}
+              </button>
+              <button class="delete-btn" type="button" *ngIf="canReverseRestock(customerReturn)" (click)="startReverseRestock(customerReturn)">Reverse restock</button>
+              <button class="delete-btn" type="button" *ngIf="canCreateReturns && ['Requested', 'Approved'].includes(customerReturn.status)" (click)="openCancelReturn(customerReturn)">
+                Cancel
+              </button>
+              <button class="delete-btn" type="button" *ngIf="canDeleteReturn(customerReturn)" (click)="openDeleteReturn(customerReturn)">Delete</button>
+            </td>
+          </tr>
+          <tr class="details-row" *ngIf="expandedReturnId === customerReturn.id">
+            <td colspan="7">
+              <div class="details-panel">
+                <div class="details-grid">
+                  <div><span>Return note</span><strong>{{ customerReturn.notes || customerReturn.reason }}</strong></div>
+                  <div><span>Created by</span><strong>{{ customerReturn.createdByName }}</strong></div>
+                  <div *ngIf="customerReturn.receivedAt"><span>Received</span><strong>{{ formatDate(customerReturn.receivedAt) }}</strong></div>
+                  <div *ngIf="customerReturn.receiveNote">
+                    <span>Receive note</span>
+                    <strong>{{ customerReturn.receiveNote }}</strong>
+                  </div>
+                  <div *ngIf="customerReturn.receiveProofAttachmentIds?.length">
+                    <span>Receive proof</span>
+                    <strong>{{ customerReturn.receiveProofAttachmentIds?.length }} file(s)</strong>
+                  </div>
+                  <div *ngIf="customerReturn.stockRestored && customerReturn.restockLocationName"><span>Restocked into</span><strong>{{ customerReturn.restockLocationName }}</strong></div>
+                  <div><span>Completed</span><strong>{{ formatDate(customerReturn.completedAt) }}</strong></div>
+                  <div *ngIf="customerReturn.restockReversedAt">
+                    <span>Restock reversed</span>
+                    <strong>{{ formatDate(customerReturn.restockReversedAt) }}</strong>
+                  </div>
+                </div>
+                <p class="note" *ngIf="customerReturn.notes">{{ customerReturn.notes }}</p>
+                <p class="note warning-note" *ngIf="customerReturn.restockReversalReason">
+                  Restock reversal reason: {{ customerReturn.restockReversalReason }}
+                </p>
+
+                <div class="refund-summary details-refund-summary">
+                  <strong>Refund summary</strong>
+                  <span>Required: {{ formatMoney(customerReturn.refundAmount, customerReturn.refundCurrency) }}</span>
+                  <span>Already refunded: {{ formatMoney(getRefundPaidAmount(customerReturn), customerReturn.refundCurrency) }}</span>
+                  <span>Remaining: {{ formatMoney(getRefundRemainingAmount(customerReturn), customerReturn.refundCurrency) }}</span>
+                  <span>Status: {{ getRefundStatusLabel(customerReturn) }}</span>
+                  <span *ngIf="customerReturn.status === 'Received' && !canCompleteReturn(customerReturn)">
+                    Complete will be available after the refund is fully recorded.
+                  </span>
+                </div>
+
+                <table class="nested-table">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Returned</th>
+                      <th>Restock</th>
+                      <th>Refund</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let line of customerReturn.lineItems">
+                      <td>{{ line.itemName }}</td>
+                      <td>{{ formatQuantity(line.returnQuantity, line.unit) }}</td>
+                      <td>{{ line.restock ? 'Restock' : 'Do not restock' }}</td>
+                      <td>{{ formatMoney(line.refundAmount, customerReturn.refundCurrency) }}</td>
+                      <td>{{ line.reason || '-' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div class="refund-history">
+                  <h3>Refund history</h3>
+                  <div class="refund-history-item" *ngFor="let payment of customerReturn.refundPayments">
+                    <strong>{{ payment.recordNumber }} - {{ formatMoney(payment.amount, payment.currency) }}</strong>
+                    <span>{{ payment.createdByName }} - {{ formatDateTime(payment.createdAt) }}</span>
+                    <span>Date: {{ formatDate(payment.recordDate) }} · Status: {{ payment.status }}</span>
+                    <p *ngIf="payment.paymentMethod || payment.note">
+                      {{ payment.paymentMethod || 'Payment' }}{{ payment.note ? ': ' + payment.note : '' }}
+                    </p>
+                    <button class="delete-btn compact-btn" type="button" *ngIf="canRefundReturns && payment.status !== 'Cancelled'" (click)="openCancelRefundPayment(customerReturn, payment.id, payment.recordNumber)">
+                      Cancel refund
+                    </button>
+                  </div>
+                  <div class="empty-state compact" *ngIf="!customerReturn.refundPayments?.length">
+                    No refund payments recorded yet.
+                  </div>
+                </div>
+
+                <div class="refund-controls reverse-restock-panel" *ngIf="reverseRestockReturn?.id === customerReturn.id">
+                  <div>
+                    <strong>Reverse restock</strong>
+                    <p>
+                      This removes the restocked returned items from
+                      {{ customerReturn.restockLocationName || 'the restock location' }}
+                      and moves the return back to Approved.
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Reversal reason"
+                    [(ngModel)]="reverseRestockReason"
+                    [name]="'reverse-restock-reason-' + customerReturn.id"
+                  />
+                  <button class="delete-btn" type="button" [disabled]="isSaving" (click)="reverseRestock()">
+                    {{ isSaving ? 'Reversing...' : 'Reverse restock' }}
+                  </button>
+                  <button class="delete-btn" type="button" (click)="cancelReverseRestock()">Cancel</button>
+                  <span class="field-error" *ngIf="reverseRestockError">{{ reverseRestockError }}</span>
+                </div>
+
+                <app-collaboration-panel entityType="return" [entityId]="customerReturn.id" [showProofUpload]="true"></app-collaboration-panel>
+              </div>
+            </td>
+          </tr>
+        </ng-container>
+        <tr *ngIf="filteredReturns.length === 0">
+          <td colspan="8" class="empty-state">No returns yet.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

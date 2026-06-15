@@ -1,0 +1,610 @@
+<div class="dashboard-page">
+  <div class="page-header">
+    <div>
+      <h1>Dashboard</h1>
+      <p>{{ dashboardSubtitle }}</p>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading dashboard...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="guide-panel" *ngIf="canViewNeedsAttention">
+      <div>
+        <h2>Demo quick path</h2>
+        <p>Start with the overview, then open attention lists, stock history, and recent activity.</p>
+      </div>
+      <div class="guide-actions">
+        <a routerLink="/management-overview">Management overview</a>
+        <a routerLink="/purchase-orders">Purchase orders</a>
+        <a routerLink="/stock-history">Stock history</a>
+        <a routerLink="/activity">Activity</a>
+      </div>
+    </div>
+
+    <div class="table-card demo-accounts-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header activity-header">
+        <div>
+          <h2>Demo Accounts</h2>
+          <p>Use these accounts to show how each role sees Horizon One.</p>
+        </div>
+        <span class="demo-password">Password: Demo123!</span>
+      </div>
+
+      <div class="demo-account-grid">
+        <div class="demo-account">
+          <strong>Admin</strong>
+          <span>admin@horizon-one.demo</span>
+          <small>Full setup, users, management, and reports.</small>
+        </div>
+        <div class="demo-account">
+          <strong>Manager</strong>
+          <span>manager@horizon-one.demo</span>
+          <small>Operations, production, purchasing, requests, and stock.</small>
+        </div>
+        <div class="demo-account">
+          <strong>Sales</strong>
+          <span>sales@horizon-one.demo</span>
+          <small>Customers, orders, tasks, notifications, and requests.</small>
+        </div>
+        <div class="demo-account">
+          <strong>Worker</strong>
+          <span>worker@horizon-one.demo</span>
+          <small>Assigned tasks, notifications, and request follow-up.</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-top-grid">
+      <section class="sales-target-card" *ngIf="!isWorker">
+        <div class="target-header">
+          <h2>Sales Target</h2>
+          <span>{{ salesTargetPercent }}%</span>
+        </div>
+        <div class="target-values">
+          <div>
+            <small>In progress</small>
+            <strong>{{ formatMoney(totalRevenue, dashboardBaseCurrency) }}</strong>
+          </div>
+          <div>
+            <small>Sales target</small>
+            <strong>{{ formatMoney(salesTargetAmount, dashboardBaseCurrency) }}</strong>
+          </div>
+        </div>
+        <div
+          class="target-progress"
+          [title]="formatMoney(totalRevenue, dashboardBaseCurrency) + ' of ' + formatMoney(salesTargetAmount, dashboardBaseCurrency)"
+        >
+          <span [style.width.%]="salesTargetPercent"></span>
+          <i [style.left.%]="salesTargetMarkerPercent"></i>
+        </div>
+      </section>
+
+      <article
+        class="metric-card"
+        *ngFor="let card of overviewMetricCards"
+        [class.featured]="card.tone === 'featured'"
+        [class.warning]="card.tone === 'warning'"
+        [class.success]="card.tone === 'success'"
+        [title]="card.label + ': ' + card.value + ' - ' + card.detail"
+      >
+        <div class="metric-topline">
+          <h3>{{ card.label }}</h3>
+          <span>View</span>
+        </div>
+        <p>{{ card.value }}</p>
+        <div class="metric-footer">
+          <strong>{{ card.trend }}</strong>
+          <span>{{ card.detail }}</span>
+        </div>
+      </article>
+    </div>
+
+    <div class="stat-details-grid" *ngIf="!isWorker">
+      <div class="stat-detail-group">
+        <h3>Sales</h3>
+        <span>{{ completedOrders }} completed order(s)</span>
+        <span>{{ revenueBreakdownDetails.length ? revenueBreakdownDetails.join(', ') : 'Single-currency revenue' }}</span>
+      </div>
+      <div class="stat-detail-group">
+        <h3>Purchasing</h3>
+        <span>{{ purchaseOrdersWaitingApproval }} waiting approval</span>
+        <span>{{ purchaseOrdersWaitingToReceive }} waiting to receive</span>
+      </div>
+      <div class="stat-detail-group">
+        <h3>Stock</h3>
+        <span>{{ lowStockItems.length }} low-stock item(s)</span>
+        <span>{{ outOfStockItems.length }} out of stock</span>
+      </div>
+    </div>
+
+    <div class="dashboard-charts-section" *ngIf="visibleDashboardChartConfigs.length > 0">
+      <div class="section-header activity-header">
+        <div>
+          <h2>Dashboard Insights</h2>
+          <p>{{ dashboardChartSummary }}</p>
+        </div>
+        <a routerLink="/reports" *ngIf="canViewNeedsAttention">Open reports</a>
+      </div>
+
+      <div class="dashboard-chart-grid">
+        <article
+          class="dashboard-chart-card"
+          *ngFor="let chart of visibleDashboardChartConfigs"
+          [ngSwitch]="chart.id"
+        >
+          <div class="chart-card-header">
+            <div>
+              <h3>{{ chart.title }}</h3>
+              <p *ngIf="chart.id === 'revenue-trend'">
+                Last 6 months in {{ dashboardBaseCurrency }}
+              </p>
+              <p *ngIf="chart.id === 'order-status'">Current order workload split</p>
+              <p *ngIf="chart.id === 'stock-health'">Total item stock condition</p>
+            </div>
+            <strong *ngIf="chart.id === 'revenue-trend'">{{ revenueTrendTotalLabel }}</strong>
+            <strong *ngIf="chart.id === 'order-status'">{{ totalOrders }}</strong>
+            <strong *ngIf="chart.id === 'stock-health'">{{ stockHealthTotal }}</strong>
+          </div>
+
+          <ng-container *ngSwitchCase="'revenue-trend'">
+            <div class="chart-warning" *ngIf="!canCalculateTotalRevenue">
+              {{ revenueMissingRateMessage }}
+            </div>
+
+            <svg class="line-chart" viewBox="0 0 320 140" role="img" aria-label="Revenue trend">
+              <line x1="8" y1="112" x2="312" y2="112"></line>
+              <polygon
+                *ngIf="canCalculateTotalRevenue"
+                [attr.points]="revenueTrendAreaPolyline"
+              ></polygon>
+              <polyline
+                *ngIf="canCalculateTotalRevenue"
+                [attr.points]="revenueTrendPolyline"
+              ></polyline>
+              <g *ngFor="let point of revenueTrendPoints">
+                <circle
+                  class="trend-hit-area"
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  r="12"
+                >
+                  <title>{{ point.label }}: {{ formatMoney(point.amount, dashboardBaseCurrency) }}</title>
+                </circle>
+                <circle
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  r="4"
+                >
+                  <title>{{ point.label }}: {{ formatMoney(point.amount, dashboardBaseCurrency) }}</title>
+                </circle>
+              </g>
+            </svg>
+
+            <div class="month-labels">
+              <span *ngFor="let point of revenueTrendPoints">{{ point.label }}</span>
+            </div>
+
+            <div class="chart-legend compact">
+              <span>
+                <i class="legend-dot teal"></i>
+                Converted revenue
+              </span>
+              <span *ngIf="revenueBreakdownDetails.length">
+                Original totals: {{ revenueBreakdownDetails.join(', ') }}
+              </span>
+            </div>
+          </ng-container>
+
+          <ng-container *ngSwitchCase="'order-status'">
+            <div class="column-chart">
+              <div
+                class="column-bar"
+                *ngFor="let segment of orderStatusSegments; let index = index"
+                [title]="segment.label + ': ' + segment.valueLabel"
+              >
+                <div class="column-track">
+                  <span
+                    class="column-fill"
+                    [class.tone-1]="index === 1"
+                    [class.tone-2]="index === 2"
+                    [class.tone-3]="index > 2"
+                    [style.height.%]="segment.percent"
+                  ></span>
+                </div>
+                <strong>{{ segment.value }}</strong>
+                <small>{{ segment.label }}</small>
+              </div>
+            </div>
+          </ng-container>
+
+          <ng-container *ngSwitchCase="'stock-health'">
+            <div class="donut-layout">
+              <div
+                class="donut-chart"
+                [style.background]="stockHealthDonutBackground"
+                [title]="'Stock health: ' + stockHealthSegments.length + ' group(s), ' + stockHealthTotal + ' item(s)'"
+              >
+                <div>
+                  <strong>{{ stockHealthTotal }}</strong>
+                  <span>items</span>
+                </div>
+              </div>
+
+              <div class="chart-legend">
+                <span
+                  *ngFor="let segment of stockHealthSegments; let index = index"
+                  [title]="segment.label + ': ' + segment.valueLabel"
+                >
+                  <i
+                    class="legend-dot"
+                    [class.orange]="index === 1"
+                    [class.aqua]="index === 2"
+                    [class.navy]="index > 2"
+                  ></i>
+                  {{ segment.label }}: {{ segment.valueLabel }}
+                </span>
+              </div>
+            </div>
+          </ng-container>
+        </article>
+      </div>
+    </div>
+
+    <div class="table-card management-shortcut-card" *ngIf="showManagementOverviewShortcut">
+      <div class="management-shortcut">
+        <div>
+          <h2>Management Overview</h2>
+          <p>Open the richer overview page for attention lists, approvals, stock pressure, and recent operational activity.</p>
+        </div>
+
+        <a class="management-shortcut-link" routerLink="/management-overview">
+          Open management overview
+        </a>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header">
+        <h2>Needs Attention</h2>
+      </div>
+
+      <div class="attention-grid">
+        <div class="attention-card">
+          <h3>Orders To Review</h3>
+          <p>{{ ordersNotReadyForCompletion.length }}</p>
+          <div *ngFor="let order of ordersNotReadyForCompletion.slice(0, 3)" class="attention-item">
+            <strong>{{ order.orderNumber }}</strong>
+            <span *ngFor="let reason of getOrderReadinessReasons(order)">
+              {{ reason }}
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="ordersNotReadyForCompletion.length === 0">
+            No orders need review right now.
+          </div>
+        </div>
+
+        <div class="attention-card">
+          <h3>Production To Review</h3>
+          <p>{{ productionJobsNotReadyForCompletion.length }}</p>
+          <div
+            *ngFor="let job of productionJobsNotReadyForCompletion.slice(0, 3)"
+            class="attention-item"
+          >
+            <strong>{{ job.jobNumber }}</strong>
+            <span>{{ getIncompleteLinkedTaskCount(job.id) }} task(s) unfinished.</span>
+          </div>
+          <div class="empty-state" *ngIf="productionJobsNotReadyForCompletion.length === 0">
+            No production jobs need review right now.
+          </div>
+        </div>
+
+        <div class="attention-card">
+          <h3>Tasks With Finished Work</h3>
+          <p>{{ tasksLockedByCompletedParents.length }}</p>
+          <div
+            *ngFor="let task of tasksLockedByCompletedParents.slice(0, 3)"
+            class="attention-item"
+          >
+            <strong>{{ task.title }}</strong>
+            <span>{{ getTaskLockedParentLabel(task) }}</span>
+          </div>
+          <div class="empty-state" *ngIf="tasksLockedByCompletedParents.length === 0">
+            No tasks are blocked by finished work.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header">
+        <h2>Inventory Alerts</h2>
+      </div>
+
+      <div class="inventory-grid">
+        <div class="inventory-card">
+          <h3>Low Stock Items</h3>
+          <p>{{ lowStockItems.length }}</p>
+          <div *ngFor="let item of lowStockItems.slice(0, 3)" class="inventory-item">
+            <strong>{{ item.name }}</strong>
+            <span>
+              {{ item.itemType }} - Stock: {{ formatQuantity(item.stock, item.unit) }} - Minimum:
+              {{ formatQuantity(item.minimumStockLevel, item.unit) }}
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="lowStockItems.length === 0">
+            No low-stock items right now.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Out of stock</h3>
+          <p>{{ outOfStockItems.length }}</p>
+          <div *ngFor="let item of outOfStockItems.slice(0, 3)" class="inventory-item">
+            <strong>{{ item.name }}</strong>
+            <span>
+              {{ item.itemType }} - Minimum:
+              {{ formatQuantity(item.minimumStockLevel, item.unit) }}
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="outOfStockItems.length === 0">
+            No items are out of stock.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Production Waiting for Materials</h3>
+          <p>{{ jobsMissingMaterials }}</p>
+          <div class="inventory-item">
+            <strong *ngIf="jobsMissingMaterials > 0">Review open production jobs.</strong>
+            <span *ngIf="jobsMissingMaterials > 0">
+              Some jobs cannot be completed yet because materials are missing.
+            </span>
+            <strong *ngIf="jobsMissingMaterials === 0">All clear.</strong>
+            <span *ngIf="jobsMissingMaterials === 0">
+              Open production jobs currently have the materials they need.
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header activity-header">
+        <h2>Purchasing Snapshot</h2>
+        <a routerLink="/purchase-orders">Open purchase orders</a>
+      </div>
+
+      <div class="inventory-grid">
+        <div class="inventory-card">
+          <h3>Waiting to receive</h3>
+          <p>{{ purchaseOrdersWaitingToReceive }}</p>
+          <div
+            *ngFor="let purchaseOrder of purchaseOrdersWaitingToReceiveList.slice(0, 3)"
+            class="inventory-item"
+          >
+            <strong>{{ purchaseOrder.purchaseOrderNumber }}</strong>
+            <span>{{ purchaseOrder.supplierName }} - {{ purchaseOrder.lineItems.length }} material line(s)</span>
+          </div>
+          <div class="empty-state" *ngIf="purchaseOrdersWaitingToReceive === 0">
+            No purchase orders are waiting to be received.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Recently received</h3>
+          <div *ngFor="let purchaseOrder of recentReceivedPurchaseOrders" class="inventory-item">
+            <strong>{{ purchaseOrder.purchaseOrderNumber }}</strong>
+            <span>{{ purchaseOrder.supplierName }} - Received {{ purchaseOrder.receivedAt | date:'medium' }}</span>
+          </div>
+          <div class="empty-state" *ngIf="recentReceivedPurchaseOrders.length === 0">
+            No purchase orders have been received yet.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Low-stock materials with no incoming order</h3>
+          <p>{{ lowStockMaterialsWithoutIncomingOrders.length }}</p>
+          <div *ngFor="let item of lowStockMaterialsWithoutIncomingOrders.slice(0, 3)" class="inventory-item">
+            <strong>{{ item.name }}</strong>
+            <span>
+              Stock: {{ formatQuantity(item.stock, item.unit) }} - Minimum:
+              {{ formatQuantity(item.minimumStockLevel, item.unit) }}
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="lowStockMaterialsWithoutIncomingOrders.length === 0">
+            Low-stock materials are already covered by incoming purchase orders.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Materials with no supplier added</h3>
+          <p>{{ lowStockMaterialsWithoutSupplier.length }}</p>
+          <div *ngFor="let item of lowStockMaterialsWithoutSupplier.slice(0, 3)" class="inventory-item">
+            <strong>{{ item.name }}</strong>
+            <span>No supplier has been added for this material yet.</span>
+          </div>
+          <div class="empty-state" *ngIf="lowStockMaterialsWithoutSupplier.length === 0">
+            Low-stock materials have supplier details ready.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header">
+        <h2>Request Visibility</h2>
+      </div>
+
+      <div class="attention-grid">
+        <div class="attention-card">
+          <h3>Waiting for review</h3>
+          <p>{{ requestsWaitingForReview.length }}</p>
+          <div
+            *ngFor="let request of requestsWaitingForReview.slice(0, 3)"
+            class="attention-item"
+          >
+            <strong>{{ getRequestTypeLabel(request) }}</strong>
+            <span>{{ getRequestRelatedLabel(request) }}</span>
+          </div>
+          <div class="empty-state" *ngIf="requestsWaitingForReview.length === 0">
+            Nothing to review right now.
+          </div>
+        </div>
+
+        <div class="attention-card">
+          <h3>Recent decisions</h3>
+          <p>{{ recentRequestDecisions.length }}</p>
+          <div *ngFor="let request of recentRequestDecisions" class="attention-item">
+            <strong>{{ getRequestRelatedLabel(request) }}</strong>
+            <span>{{ getRequestTypeLabel(request) }} - {{ request.status }}</span>
+          </div>
+          <div class="empty-state" *ngIf="recentRequestDecisions.length === 0">
+            No recent request decisions.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header activity-header">
+        <h2>Inventory Snapshot</h2>
+        <a routerLink="/stock-history">View stock history</a>
+      </div>
+
+      <div class="inventory-grid">
+        <div class="inventory-card">
+          <h3>Materials at risk</h3>
+          <p>{{ lowStockMaterials.length }}</p>
+          <div *ngFor="let item of lowStockMaterials.slice(0, 3)" class="inventory-item">
+            <strong>{{ item.name }}</strong>
+            <span>
+              Stock: {{ formatQuantity(item.stock, item.unit) }} - Minimum:
+              {{ formatQuantity(item.minimumStockLevel, item.unit) }}
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="lowStockMaterials.length === 0">
+            No material stock issues right now.
+          </div>
+        </div>
+
+        <div class="inventory-card">
+          <h3>Recent Stock Changes</h3>
+          <div *ngFor="let movement of recentStockMovements" class="inventory-item">
+            <strong>{{ movement.itemName }}</strong>
+            <span>
+              {{ movement.reason }}
+              <b [class]="getStockChangeClass(movement)">
+                {{ formatStockChange(movement) }}
+              </b>
+            </span>
+          </div>
+          <div class="empty-state" *ngIf="recentStockMovements.length === 0">
+            No stock changes have been recorded yet.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="canViewNeedsAttention">
+      <div class="section-header activity-header">
+        <h2>Recent Activity</h2>
+        <a routerLink="/activity">View all</a>
+      </div>
+
+      <div class="dashboard-activity">
+        <app-activity-list
+          [activities]="recentActivity"
+          [showRelatedLink]="true"
+          [compact]="true"
+          emptyMessage="No recent activity yet."
+        ></app-activity-list>
+      </div>
+    </div>
+
+    <div class="table-card" *ngIf="showRecentOrdersSection">
+      <div class="section-header">
+        <h2>{{ recentOrdersSectionTitle }}</h2>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Order Number</th>
+            <th>Customer</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Items</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr *ngFor="let order of recentOrders">
+            <td>{{ order.orderNumber }}</td>
+            <td>{{ order.customerName }}</td>
+            <td>{{ order.orderDate }}</td>
+            <td>
+              <span
+                class="status-badge"
+                [class.pending]="order.status === 'Pending'"
+                [class.completed]="order.status === 'Completed'"
+                [class.cancelled]="order.status === 'Cancelled'"
+              >
+                {{ order.status }}
+              </span>
+            </td>
+            <td>{{ order.items.length }}</td>
+            <td>{{ formatMoney(order.totalAmount, order.currency) }}</td>
+          </tr>
+
+          <tr *ngIf="recentOrders.length === 0">
+            <td colspan="6" class="empty-state">No recent orders yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-card">
+      <div class="section-header">
+        <h2>{{ taskSectionTitle }}</h2>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Assigned To</th>
+            <th>Due Date</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr *ngFor="let task of upcomingTasks">
+            <td>{{ task.title }}</td>
+            <td>{{ getAssignedUserName(task.assignedUserId) }}</td>
+            <td>{{ task.dueDate }}</td>
+            <td>
+              <span
+                class="task-status-badge"
+                [class.not-started]="task.status === 'Not Started'"
+                [class.in-progress]="task.status === 'In Progress'"
+                [class.completed]="task.status === 'Completed'"
+              >
+                {{ task.status }}
+              </span>
+            </td>
+          </tr>
+
+          <tr *ngIf="upcomingTasks.length === 0">
+            <td colspan="4" class="empty-state">No tasks to show right now.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

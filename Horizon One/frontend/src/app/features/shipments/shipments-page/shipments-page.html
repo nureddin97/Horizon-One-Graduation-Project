@@ -1,0 +1,262 @@
+<div class="shipments-page">
+  <div class="page-header">
+    <div>
+      <h1>Shipments</h1>
+      <p>Track customer deliveries after orders are ready or fulfilled.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button class="export-btn" type="button" [disabled]="filteredShipments.length === 0" (click)="exportShipments()">
+        Export CSV
+      </button>
+      <button class="add-btn" type="button" [class.cancel-toggle]="showForm" (click)="toggleForm()">
+        {{ showForm ? 'Cancel' : 'New shipment' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading shipments...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    <span>{{ loadError }}</span>
+    <button type="button" (click)="loadData()">Retry</button>
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="summary-grid">
+      <div class="summary-card">
+        <span>Ready to ship</span>
+        <strong>{{ getStatusCount('Ready to Ship') }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Shipped</span>
+        <strong>{{ getStatusCount('Shipped') }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Delivered</span>
+        <strong>{{ getStatusCount('Delivered') }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Issues</span>
+        <strong>{{ getStatusCount('Failed / Issue') }}</strong>
+      </div>
+    </div>
+
+    <div class="message success" *ngIf="actionSuccess">{{ actionSuccess }}</div>
+    <div class="message error" *ngIf="actionError">{{ actionError }}</div>
+
+    <form class="add-form-card" *ngIf="showForm" (ngSubmit)="saveShipment()">
+      <h2>{{ isEditMode ? 'Edit shipment' : 'New shipment' }}</h2>
+      <div class="form-note">Shipments track delivery only. Stock is still handled by order fulfillment.</div>
+
+      <div class="form-grid">
+        <div class="form-group form-group-full">
+          <label>Order</label>
+          <div class="search-select">
+            <input type="search" name="orderSearch" placeholder="Search orders" [(ngModel)]="orderSearch" />
+            <button type="button" class="clear-select-btn" *ngIf="form.orderId" (click)="clearOrder()">Clear</button>
+            <div class="search-select-options" *ngIf="orderSearch || !form.orderId">
+              <button type="button" class="search-select-option" *ngFor="let order of orderOptions" (click)="selectOrder(order)">
+                <span>{{ order.orderNumber }}</span>
+                <small>{{ getOrderOptionMeta(order) }}</small>
+              </button>
+              <div class="search-select-empty" *ngIf="orderOptions.length === 0">
+                No Ready to Ship orders found.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group form-group-full">
+          <label>Delivery address</label>
+          <textarea name="deliveryAddress" rows="3" [(ngModel)]="form.deliveryAddress"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Contact name</label>
+          <input type="text" name="contactName" [(ngModel)]="form.contactName" />
+        </div>
+        <div class="form-group">
+          <label>Contact phone</label>
+          <input type="text" name="contactPhone" [(ngModel)]="form.contactPhone" />
+        </div>
+        <div class="form-group">
+          <label>Carrier</label>
+          <input type="text" name="carrierName" [(ngModel)]="form.carrierName" />
+        </div>
+        <div class="form-group">
+          <label>Driver</label>
+          <input type="text" name="driverName" [(ngModel)]="form.driverName" />
+        </div>
+        <div class="form-group">
+          <label>Tracking number</label>
+          <input type="text" name="trackingNumber" [(ngModel)]="form.trackingNumber" />
+        </div>
+        <div class="form-group">
+          <label>Planned ship date</label>
+          <input type="date" name="plannedShipDate" [(ngModel)]="form.plannedShipDate" />
+        </div>
+        <div class="form-group form-group-full">
+          <label>Notes</label>
+          <textarea name="deliveryNote" rows="3" [(ngModel)]="form.deliveryNote"></textarea>
+        </div>
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save shipment' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="search" placeholder="Search shipment, order, or customer" [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedStatus">
+        <option *ngFor="let status of statuses" [ngValue]="status">{{ status }}</option>
+      </select>
+      <select [(ngModel)]="selectedLocationId">
+        <option value="All">All locations</option>
+        <option *ngFor="let location of shipmentLocationOptions" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+      <input type="date" [(ngModel)]="dateFrom" />
+      <input type="date" [(ngModel)]="dateTo" />
+      <span class="table-count">{{ filteredShipments.length }} Shipments</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Shipment</th>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Location</th>
+            <th>Status</th>
+            <th>Planned</th>
+            <th>Carrier / Driver</th>
+            <th>Tracking</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let shipment of filteredShipments">
+            <tr
+              [id]="'shipment-row-' + shipment.id"
+              class="clickable-detail-row"
+              [class.focused-row]="focusedShipmentId === shipment.id || expandedShipmentId === shipment.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedShipmentId === shipment.id"
+              (click)="expandedShipmentId = expandedShipmentId === shipment.id ? null : shipment.id"
+              (keydown.enter)="expandedShipmentId = expandedShipmentId === shipment.id ? null : shipment.id"
+              (keydown.space)="expandedShipmentId = expandedShipmentId === shipment.id ? null : shipment.id; $event.preventDefault()"
+            >
+              <td>
+                <strong>{{ shipment.shipmentNumber }}</strong>
+              </td>
+              <td>{{ shipment.orderNumber }}</td>
+              <td>{{ shipment.customerName }}</td>
+              <td>{{ getShipmentLocationName(shipment) }}</td>
+              <td><span class="status-badge">{{ shipment.status }}</span></td>
+              <td>{{ formatDate(shipment.plannedShipDate) }}</td>
+              <td>{{ shipment.carrierName || '-' }} / {{ shipment.driverName || '-' }}</td>
+              <td>{{ shipment.trackingNumber || '-' }}</td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button class="edit-btn" type="button" *ngIf="shipment.status === 'Draft' || shipment.status === 'Ready to Ship'" (click)="editShipment(shipment)">Edit</button>
+                <button class="approve-btn" type="button" *ngIf="shipment.status === 'Draft'" (click)="openActionModal(shipment, 'ready')">Mark ready</button>
+                <button class="approve-btn" type="button" *ngIf="shipment.status === 'Ready to Ship'" (click)="openActionModal(shipment, 'shipped')">Mark shipped</button>
+                <button class="approve-btn" type="button" *ngIf="shipment.status === 'Shipped'" (click)="openActionModal(shipment, 'delivered')">Deliver</button>
+                <button class="reject-btn" type="button" *ngIf="shipment.status === 'Ready to Ship' || shipment.status === 'Shipped'" (click)="openActionModal(shipment, 'issue')">Issue</button>
+                <button class="cancel-btn" type="button" *ngIf="shipment.status === 'Draft' || shipment.status === 'Ready to Ship'" (click)="openActionModal(shipment, 'cancel')">Cancel</button>
+                <button
+                  class="undo-btn"
+                  type="button"
+                  *ngIf="canUndoShipment(shipment)"
+                  [title]="getUndoLabel(shipment)"
+                  (click)="openActionModal(shipment, 'undo')"
+                >
+                  Undo
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedShipmentId === shipment.id" class="details-row">
+              <td colspan="9">
+                <div class="details-card">
+                  <div class="details-header">
+                    <h3>{{ shipment.shipmentNumber }}</h3>
+                    <span class="status-badge">{{ shipment.status }}</span>
+                  </div>
+                  <div class="detail-grid">
+                    <span><strong>Address:</strong> {{ shipment.deliveryAddress }}</span>
+                    <span><strong>Contact:</strong> {{ shipment.contactName || '-' }} {{ shipment.contactPhone || '' }}</span>
+                    <span><strong>Shipped:</strong> {{ formatDate(shipment.shippedAt) }}</span>
+                    <span><strong>Delivered:</strong> {{ formatDate(shipment.deliveredAt) }}</span>
+                    <span><strong>Proof files:</strong> {{ shipment.proofAttachmentIds?.length || 0 }}</span>
+                    <span><strong>Notes:</strong> {{ shipment.deliveryNote || '-' }}</span>
+                  </div>
+                  <app-collaboration-panel
+                    entityType="shipment"
+                    [entityId]="shipment.id"
+                    [showProofUpload]="shipment.status === 'Delivered'"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="filteredShipments.length === 0">
+            <td colspan="9" class="empty-state">No shipments found.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+
+  <div class="modal-backdrop" *ngIf="actionModalShipment && actionModalAction">
+    <div class="action-modal" role="dialog" aria-modal="true" appScrollIntoViewOnOpen>
+      <div class="action-modal-header">
+        <div>
+          <h2>{{ actionModalTitle }}</h2>
+          <p>{{ actionModalDescription }}</p>
+        </div>
+        <button class="modal-close-btn" type="button" [disabled]="isActionRunning || isUploadingProof" (click)="closeActionModal()">Close</button>
+      </div>
+
+      <div class="action-modal-summary">
+        <span>{{ actionModalShipment.shipmentNumber }}</span>
+        <strong>{{ actionModalShipment.orderNumber }} - {{ actionModalShipment.customerName }}</strong>
+      </div>
+
+      <label class="modal-field">
+        {{ actionModalNoteLabel }} <span *ngIf="isActionNoteRequired">*</span>
+        <textarea
+          rows="3"
+          [(ngModel)]="actionModalNote"
+          name="shipmentActionNote"
+          [placeholder]="isActionNoteRequired ? 'Enter a reason' : 'Optional note'"
+        ></textarea>
+      </label>
+
+      <label class="modal-field" *ngIf="actionModalAction === 'delivered'">
+        Delivery proof
+        <input type="file" (change)="onProofFileChange($event)" />
+        <small>Optional image or file.</small>
+      </label>
+
+      <div class="message error" *ngIf="actionModalError">{{ actionModalError }}</div>
+
+      <div class="modal-actions">
+        <button class="secondary-btn" type="button" [disabled]="isActionRunning || isUploadingProof" (click)="closeActionModal()">
+          Cancel
+        </button>
+        <button
+          type="button"
+          [class.approve-btn]="!isDestructiveAction"
+          [class.reject-btn]="isDestructiveAction"
+          [disabled]="isActionRunning || isUploadingProof"
+          (click)="confirmAction()"
+        >
+          {{ isActionRunning || isUploadingProof ? 'Saving...' : actionModalConfirmLabel }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

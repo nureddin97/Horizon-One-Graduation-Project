@@ -1,0 +1,147 @@
+<div class="inventory-history-page">
+  <div class="page-header">
+    <div>
+      <h1>Stock History</h1>
+      <p>Recent product and material stock changes in one place.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="movements.length === 0"
+        (click)="exportMovements()"
+      >
+        Export CSV
+      </button>
+    </div>
+  </div>
+
+  <div class="filters-card">
+    <label>
+      <span>Item type</span>
+      <select [(ngModel)]="selectedItemType" (change)="loadMovements()">
+        <option *ngFor="let option of itemTypeOptions" [ngValue]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+
+    <label>
+      <span>Action</span>
+      <select [(ngModel)]="selectedMovementGroup" (change)="loadMovements()">
+        <option *ngFor="let option of movementGroupOptions" [ngValue]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+
+    <label>
+      <span>Time</span>
+      <select [(ngModel)]="selectedPeriod" (change)="loadMovements()">
+        <option *ngFor="let option of periodOptions" [ngValue]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+
+    <label>
+      <span>Location</span>
+      <select [(ngModel)]="selectedLocationId" (change)="loadMovements()">
+        <option [ngValue]="'All'">All locations</option>
+        <option *ngFor="let location of locations" [ngValue]="location.id">
+          {{ location.name }}
+        </option>
+      </select>
+    </label>
+
+    <label class="search-filter">
+      <span>Search</span>
+      <input
+        type="text"
+        placeholder="Search item or reason"
+        [(ngModel)]="searchTerm"
+        (keyup.enter)="loadMovements()"
+      />
+    </label>
+
+    <button class="apply-btn" type="button" (click)="loadMovements()">Apply</button>
+    <span class="table-count">{{ movements.length }} Stock History Records</span>
+  </div>
+
+  <div class="guide-panel">
+    <div>
+      <h2>Stock history</h2>
+      <p>Every stock change is listed with the quantity before, the quantity after, and the related work when available.</p>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading stock history...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <div class="table-card" *ngIf="!isLoading && !loadError">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Type</th>
+          <th>Action</th>
+          <th>Change</th>
+          <th>Before</th>
+          <th>After</th>
+          <th>Location</th>
+          <th>Date</th>
+          <th>By</th>
+          <th>Related</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr
+          *ngFor="let movement of movements"
+          [id]="'stock-history-row-' + movement.id"
+          [class.focused-row]="focusedMovementId === movement.id"
+        >
+          <td>
+            <strong>{{ movement.itemName }}</strong>
+            <span>{{ movement.message || movement.reason }}</span>
+            <span class="reversal-note" *ngIf="movement.isReversal">
+              Reversal{{ movement.reversalReason ? ': ' + movement.reversalReason : '' }}
+            </span>
+            <span>Unit: {{ movement.itemUnit }}</span>
+          </td>
+          <td>{{ movement.itemType }}</td>
+          <td>
+            {{ getMovementActionLabel(movement) }}
+            <span class="reversal-badge" *ngIf="movement.isReversal">Reversal</span>
+          </td>
+          <td>
+            <strong class="quantity-change" [class]="getQuantityClass(movement)">
+              {{ formatQuantityChange(movement) }}
+            </strong>
+          </td>
+          <td>{{ formatQuantity(movement.stockBefore, movement.itemUnit) }}</td>
+          <td>{{ formatQuantity(movement.stockAfter, movement.itemUnit) }}</td>
+          <td>
+            <strong>{{ getMovementLocationLabel(movement) }}</strong>
+            <span *ngIf="getMovementDirectionLabel(movement)">
+              Direction: {{ getMovementDirectionLabel(movement) }}
+            </span>
+          </td>
+          <td>{{ movement.createdAt | date: 'medium' }}</td>
+          <td>{{ movement.actorName || '-' }}</td>
+          <td>{{ getRelatedLabel(movement) }}</td>
+        </tr>
+
+        <tr *ngIf="movements.length === 0">
+          <td colspan="10" class="empty-state">
+            No stock changes found. Try another filter or a wider time range.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

@@ -1,0 +1,47 @@
+import { OnModuleInit } from '@nestjs/common';
+import { Model } from 'mongoose';
+import { CreateUserDto } from './dto/create-user.dto';
+import { User } from './schemas/user.schema';
+import { PasswordService } from '../auth/password.service';
+import { CountersService } from '../counters/counters.service';
+import { StockLocation } from '../stock-locations/schemas/stock-location.schema';
+import { Company } from '../companies/schemas/company.schema';
+import { AccessLevel, ModuleKey } from '../accessibility/accessibility.util';
+type SafeUser = Omit<User, 'passwordHash'>;
+type AccessibilityEntry = {
+    moduleKey: ModuleKey;
+    accessLevel: AccessLevel;
+};
+type UserLookup = Pick<User, 'id' | 'companyId' | 'name' | 'role' | 'isOwner' | 'status' | 'assignedLocationIds' | 'assignedLocations'>;
+export declare class UsersService implements OnModuleInit {
+    private readonly userModel;
+    private readonly locationModel;
+    private readonly companyModel;
+    private readonly passwordService;
+    private readonly countersService;
+    constructor(userModel: Model<User>, locationModel: Model<StockLocation>, companyModel: Model<Company>, passwordService: PasswordService, countersService: CountersService);
+    onModuleInit(): Promise<void>;
+    private getCurrentUserOrThrow;
+    private ensureCanManageUsers;
+    findAll(currentUserIdHeader: string): Promise<UserLookup[]>;
+    findLookup(currentUserIdHeader: string): Promise<UserLookup[]>;
+    create(createUserDto: CreateUserDto, currentUserIdHeader: string): Promise<SafeUser>;
+    update(id: number, updateUserDto: CreateUserDto, currentUserIdHeader: string): Promise<SafeUser>;
+    updateAccessibility(id: number, accessibility: AccessibilityEntry[] | undefined, currentUserIdHeader: string): Promise<SafeUser>;
+    resetAccessibility(id: number, currentUserIdHeader: string): Promise<SafeUser>;
+    remove(_id: number, currentUserIdHeader: string): Promise<void>;
+    private cleanOptionalPassword;
+    private toSafeUser;
+    deactivate(id: number, currentUserIdHeader: string, password?: string): Promise<SafeUser>;
+    activate(id: number, currentUserIdHeader: string, password?: string): Promise<SafeUser>;
+    private toLookupUser;
+    private resolveAssignedLocations;
+    private normalizeAccessibility;
+    private ensureCompanyOwners;
+    private ensureOwnerUpdateSafety;
+    private ensureAdminTargetUpdateSafety;
+    private getManagedTargetUserOrThrow;
+    private verifyActingUserPassword;
+    private ensureCanChangeUserStatus;
+}
+export {};

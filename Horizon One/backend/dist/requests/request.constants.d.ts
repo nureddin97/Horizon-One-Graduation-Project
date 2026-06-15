@@ -1,0 +1,10 @@
+export declare const TASK_REOPEN_REQUEST = "TaskReopen";
+export declare const PRODUCTION_JOB_REOPEN_REQUEST = "ProductionJobReopen";
+export declare const ORDER_REOPEN_REQUEST = "OrderReopen";
+export declare const PENDING_STATUS = "Pending";
+export declare const APPROVED_STATUS = "Approved";
+export declare const REJECTED_STATUS = "Rejected";
+export type AppRequestType = typeof TASK_REOPEN_REQUEST | typeof PRODUCTION_JOB_REOPEN_REQUEST | typeof ORDER_REOPEN_REQUEST;
+export type AppRequestStatus = typeof PENDING_STATUS | typeof APPROVED_STATUS | typeof REJECTED_STATUS;
+export declare function getRequestTitle(type: AppRequestType): string;
+export declare function getRequestTypeLabel(type: AppRequestType): string;

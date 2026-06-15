@@ -1,0 +1,272 @@
+<div class="financial-records-page">
+  <div class="page-header">
+    <div>
+      <h1>Financial Records</h1>
+      <p>Track income, expenses, purchases, refunds, and manual money records.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button class="export-btn" type="button" [disabled]="filteredRecords.length === 0" (click)="exportRecords()">
+        Export CSV
+      </button>
+      <button class="add-btn" type="button" [class.cancel-toggle]="showForm" (click)="toggleForm()">
+        {{ showForm ? 'Cancel' : 'New record' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading financial records...</div>
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    <span>{{ loadError }}</span>
+    <button type="button" (click)="loadRecords()">Retry</button>
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="summary-grid">
+      <div class="summary-card income">
+        <span>Total income</span>
+        <strong>{{ formatSummaryMain(summary.totalIncome) }}</strong>
+        <small *ngFor="let item of summary.totalIncome.breakdown">
+          {{ formatMoney(item.amount, item.currency) }}
+          <ng-container *ngIf="item.baseCurrencyAmount !== null; else incomeMissing">
+            = {{ formatMoney(item.baseCurrencyAmount, summary.totalIncome.baseCurrency) }}
+          </ng-container>
+          <ng-template #incomeMissing>{{ item.missingExchangeRateMessage }}</ng-template>
+        </small>
+      </div>
+      <div class="summary-card expense">
+        <span>Total expenses</span>
+        <strong>{{ formatSummaryMain(summary.totalExpenses) }}</strong>
+        <small *ngFor="let item of summary.totalExpenses.breakdown">
+          {{ formatMoney(item.amount, item.currency) }}
+          <ng-container *ngIf="item.baseCurrencyAmount !== null; else expenseMissing">
+            = {{ formatMoney(item.baseCurrencyAmount, summary.totalExpenses.baseCurrency) }}
+          </ng-container>
+          <ng-template #expenseMissing>{{ item.missingExchangeRateMessage }}</ng-template>
+        </small>
+      </div>
+      <div class="summary-card">
+        <span>Net balance</span>
+        <strong>{{ formatSummaryMain(summary.netBalance) }}</strong>
+        <small *ngFor="let item of summary.netBalance.breakdown">
+          {{ formatMoney(item.amount, item.currency) }}
+          <ng-container *ngIf="item.baseCurrencyAmount !== null; else netMissing">
+            = {{ formatMoney(item.baseCurrencyAmount, summary.netBalance.baseCurrency) }}
+          </ng-container>
+          <ng-template #netMissing>{{ item.missingExchangeRateMessage }}</ng-template>
+        </small>
+      </div>
+      <div class="summary-card warning">
+        <span>Missing exchange rates</span>
+        <strong>{{ visibleMissingRateCount }}</strong>
+      </div>
+    </div>
+
+    <div class="warning-box" *ngIf="summary.missingExchangeRates.length > 0">
+      <strong>Some base totals are unavailable.</strong>
+      <span *ngFor="let warning of summary.missingExchangeRates">
+        {{ warning.recordNumber }}: {{ warning.message }}
+      </span>
+    </div>
+
+    <div class="message success" *ngIf="actionSuccess">{{ actionSuccess }}</div>
+    <div class="message error" *ngIf="actionError">{{ actionError }}</div>
+
+    <form class="form-card" *ngIf="showForm" (ngSubmit)="saveRecord()">
+      <div class="section-heading-row">
+        <div>
+          <h2>New financial record</h2>
+          <p>Manual records are operational tracking, not accounting ledger entries.</p>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <label>
+          Type
+          <select name="type" [(ngModel)]="form.type" (ngModelChange)="onTypeChange()">
+            <option value="Income">Income</option>
+            <option value="Expense">Expense</option>
+            <option value="Purchase">Purchase</option>
+            <option value="Refund">Refund</option>
+            <option value="Adjustment">Adjustment</option>
+          </select>
+        </label>
+        <label *ngIf="form.type === 'Adjustment'">
+          Adjustment direction
+          <select name="adjustmentDirection" [(ngModel)]="form.adjustmentDirection">
+            <option value="Money In">Money in</option>
+            <option value="Money Out">Money out</option>
+          </select>
+        </label>
+        <label>
+          Title
+          <input name="title" type="text" required [(ngModel)]="form.title" />
+          <span class="field-error" *ngIf="formErrors['title']">{{ formErrors['title'] }}</span>
+        </label>
+        <label>
+          Category
+          <input name="category" type="text" required [(ngModel)]="form.category" />
+          <span class="field-error" *ngIf="formErrors['category']">{{ formErrors['category'] }}</span>
+        </label>
+        <label>
+          Amount
+          <input name="amount" type="number" min="0.01" step="0.01" required [(ngModel)]="form.amount" />
+          <span class="field-error" *ngIf="formErrors['amount']">{{ formErrors['amount'] }}</span>
+        </label>
+        <label>
+          Currency
+          <select name="currency" [(ngModel)]="form.currency">
+            <option value="TRY">TRY</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+            <option value="GBP">GBP</option>
+          </select>
+          <span class="field-error" *ngIf="formErrors['currency']">{{ formErrors['currency'] }}</span>
+        </label>
+        <label>
+          Date
+          <input name="recordDate" type="date" required [(ngModel)]="form.recordDate" />
+          <span class="field-error" *ngIf="formErrors['recordDate']">{{ formErrors['recordDate'] }}</span>
+        </label>
+        <label>
+          Status
+          <select name="status" [(ngModel)]="form.status">
+            <option value="Draft">Draft</option>
+            <option value="Confirmed">Confirmed</option>
+          </select>
+        </label>
+        <label>
+          Payment method
+          <input name="paymentMethod" type="text" [(ngModel)]="form.paymentMethod" />
+        </label>
+        <label class="span-two">
+          Description
+          <textarea name="description" rows="3" [(ngModel)]="form.description"></textarea>
+        </label>
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : 'Save record' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="search" placeholder="Search records, sources, customers, suppliers" [(ngModel)]="searchTerm" />
+      <select [(ngModel)]="selectedType">
+        <option *ngFor="let type of types" [ngValue]="type">{{ type }}</option>
+      </select>
+      <select [(ngModel)]="selectedStatus">
+        <option *ngFor="let status of statuses" [ngValue]="status">{{ status }}</option>
+      </select>
+      <select [(ngModel)]="selectedDirection">
+        <option *ngFor="let direction of directions" [ngValue]="direction">{{ direction }}</option>
+      </select>
+      <select [(ngModel)]="selectedCurrency">
+        <option *ngFor="let currency of currencies" [ngValue]="currency">{{ currency }}</option>
+      </select>
+      <input type="date" [(ngModel)]="dateFrom" />
+      <input type="date" [(ngModel)]="dateTo" />
+      <span class="table-count">{{ filteredRecords.length }} Financial Records</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Record</th>
+            <th>Type</th>
+            <th>Direction</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Date</th>
+            <th>Source</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let record of filteredRecords">
+            <tr
+              [id]="'financial-record-row-' + record.id"
+              class="clickable-detail-row"
+              [class.focused-row]="focusedRecordId === record.id || expandedRecordId === record.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedRecordId === record.id"
+              (click)="expandedRecordId = expandedRecordId === record.id ? null : record.id"
+              (keydown.enter)="expandedRecordId = expandedRecordId === record.id ? null : record.id"
+              (keydown.space)="expandedRecordId = expandedRecordId === record.id ? null : record.id; $event.preventDefault()"
+            >
+              <td>
+                <strong>{{ record.recordNumber }}</strong>
+                <small>{{ record.title }}</small>
+              </td>
+              <td>{{ record.type }}</td>
+              <td>{{ getDerivedDirection(record.type, record.direction) }}</td>
+              <td>
+                <strong>{{ formatMoney(record.amount, record.currency) }}</strong>
+                <small *ngIf="record.baseCurrencyAmount !== null && record.baseCurrencyAmount !== undefined">
+                  In base currency: {{ formatMoney(record.baseCurrencyAmount, record.baseCurrency) }}
+                </small>
+                <small class="warning-text" *ngIf="record.missingExchangeRateMessage">
+                  {{ record.missingExchangeRateMessage }}
+                </small>
+              </td>
+              <td><span class="status-badge">{{ record.status }}</span></td>
+              <td>{{ formatDate(record.recordDate) }}</td>
+              <td>{{ record.sourceType || 'Manual' }} {{ record.sourceNumber || '' }}</td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <button class="approve-btn" type="button" *ngIf="record.status === 'Draft'" (click)="confirmRecord(record)">
+                  Confirm
+                </button>
+                <button class="cancel-btn" type="button" *ngIf="record.status !== 'Cancelled'" (click)="cancelRecord(record)">
+                  Cancel
+                </button>
+                <button class="secondary-btn" type="button" (click)="openHistory(record)">
+                  History
+                </button>
+              </td>
+            </tr>
+            <tr class="details-row" *ngIf="expandedRecordId === record.id">
+              <td colspan="8">
+                <div class="details-card">
+                  <h3>{{ record.title }}</h3>
+                  <div class="detail-grid">
+                    <span><strong>Category:</strong> {{ record.category }}</span>
+                    <span><strong>Payment method:</strong> {{ record.paymentMethod || '-' }}</span>
+                    <span><strong>Customer:</strong> {{ record.customerName || '-' }}</span>
+                    <span><strong>Supplier:</strong> {{ record.supplierName || '-' }}</span>
+                    <span><strong>Source:</strong> {{ record.sourceType || 'Manual' }} {{ record.sourceNumber || '' }}</span>
+                    <span><strong>Description:</strong> {{ record.description || '-' }}</span>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="filteredRecords.length === 0">
+            <td colspan="8" class="empty-state">No financial records found.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+
+  <div class="modal-backdrop" *ngIf="historyRecord">
+    <div class="modal-card" appScrollIntoViewOnOpen>
+      <h2>Financial record history</h2>
+      <p>{{ historyRecord.recordNumber }} - {{ historyRecord.title }}</p>
+      <div class="loading-box compact" *ngIf="isHistoryLoading">Loading history...</div>
+      <div class="message error" *ngIf="historyError">{{ historyError }}</div>
+      <div class="history-list" *ngIf="!isHistoryLoading && !historyError">
+        <article class="history-item" *ngFor="let entry of historyEntries">
+          <strong>{{ entry.title }}</strong>
+          <span>{{ entry.actorName }} - {{ formatDateTime(entry.createdAt) }}</span>
+          <p>{{ entry.message }}</p>
+        </article>
+        <div class="empty-state" *ngIf="historyEntries.length === 0">No history found for this record.</div>
+      </div>
+      <div class="form-actions">
+        <button class="secondary-btn" type="button" *ngIf="historyError && historyRecord" (click)="openHistory(historyRecord)">Retry</button>
+        <button class="cancel-btn" type="button" (click)="closeHistory()">Close</button>
+      </div>
+    </div>
+  </div>
+</div>

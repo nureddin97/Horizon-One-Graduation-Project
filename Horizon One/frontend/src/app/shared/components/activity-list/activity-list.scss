@@ -1,0 +1,91 @@
+.activity-list {
+  display: grid;
+  gap: 10px;
+}
+
+.activity-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 14px;
+}
+
+.activity-marker {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: #1b787f;
+}
+
+.activity-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.activity-heading h3 {
+  margin: 0;
+  color: #212a47;
+  font-size: 15px;
+}
+
+.activity-heading span,
+.activity-meta {
+  color: #667085;
+  font-size: 12px;
+}
+
+.activity-content p {
+  margin: 6px 0 0;
+  color: #344054;
+  line-height: 1.45;
+}
+
+.activity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.activity-meta span,
+.activity-meta a {
+  border: 1px solid #d0d5dd;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #475467;
+  padding: 5px 9px;
+  text-decoration: none;
+}
+
+.activity-meta a:hover {
+  border-color: #1b787f;
+  color: #1b787f;
+}
+
+.activity-loading,
+.activity-empty {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f8f9fb;
+  color: #555;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.compact {
+  gap: 8px;
+}
+
+.compact .activity-item {
+  padding: 12px;
+}
+
+.compact .activity-heading h3 {
+  font-size: 14px;
+}

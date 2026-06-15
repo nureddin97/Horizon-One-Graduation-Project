@@ -1,0 +1,33 @@
+import { Model } from 'mongoose';
+import { CommentEntityType } from '../comments/schemas/comment.schema';
+import { Order } from '../orders/schemas/order.schema';
+import { Product } from '../products/schemas/product.schema';
+import { ProductionJob } from '../production-jobs/schemas/production-job.schema';
+import { PurchaseOrder } from '../purchase-orders/schemas/purchase-order.schema';
+import { Quotation } from '../quotations/schemas/quotation.schema';
+import { CustomerReturn } from '../returns/schemas/return.schema';
+import { AppRequest } from '../requests/schemas/request.schema';
+import { Shipment } from '../shipments/schemas/shipment.schema';
+import { Supplier } from '../suppliers/schemas/supplier.schema';
+import { Task } from '../tasks/schemas/task.schema';
+import { User } from '../users/schemas/user.schema';
+export declare class EntityAccessService {
+    private readonly orderModel;
+    private readonly productionJobModel;
+    private readonly taskModel;
+    private readonly itemModel;
+    private readonly supplierModel;
+    private readonly purchaseOrderModel;
+    private readonly returnModel;
+    private readonly requestModel;
+    private readonly shipmentModel;
+    private readonly quotationModel;
+    constructor(orderModel: Model<Order>, productionJobModel: Model<ProductionJob>, taskModel: Model<Task>, itemModel: Model<Product>, supplierModel: Model<Supplier>, purchaseOrderModel: Model<PurchaseOrder>, returnModel: Model<CustomerReturn>, requestModel: Model<AppRequest>, shipmentModel: Model<Shipment>, quotationModel: Model<Quotation>);
+    ensureCanEdit(currentUser: User, entityType: CommentEntityType, entityId: number): Promise<void>;
+    ensureCanView(currentUser: User, entityType: CommentEntityType, entityId: number): Promise<void>;
+    getNotificationRecipients(currentUser: User, entityType: CommentEntityType, entityId: number): Promise<number[]>;
+    private ensureCanEditRequest;
+    private getModuleKey;
+    private hasModuleWideAccess;
+    private canAccessTask;
+}

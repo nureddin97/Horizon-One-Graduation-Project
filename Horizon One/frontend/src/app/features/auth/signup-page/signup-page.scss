@@ -1,0 +1,27 @@
+.signup-page .login-card {
+  width: min(100%, 470px);
+}
+
+.form-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.auth-switch {
+  color: #6f737d;
+  font-size: 13px;
+  margin: 10px 0 0;
+  text-align: center;
+}
+
+.auth-switch a {
+  color: #212a47;
+  font-weight: 800;
+}
+
+@media (max-width: 620px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

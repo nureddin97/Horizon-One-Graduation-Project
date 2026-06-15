@@ -1,0 +1,853 @@
+<div class="tasks-page">
+  <div class="page-header">
+    <div>
+      <h1>Tasks</h1>
+      <p>Plan assigned work, follow linked records, and request a review when finished work must reopen.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredTasks.length === 0"
+        (click)="exportTasks()"
+      >
+        Export CSV
+      </button>
+
+      <button class="add-btn" *ngIf="canCreateTasks" [class.cancel-toggle]="showAddForm" (click)="toggleAddForm()">
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+  <div class="loading-box" *ngIf="isLoading">Loading tasks...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Task workflow</h2>
+        <p>Tasks can stand alone or connect to orders and production jobs. When connected to production, some order details are filled automatically.</p>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="processTaskTarget">
+      <div class="modal-card" appScrollIntoViewOnOpen>
+        <h2>{{ getTaskProcessModalTitle() }}</h2>
+        <p>{{ getTaskProcessModalMessage() }}</p>
+        <div class="task-process-summary">
+          <strong>{{ processTaskTarget.title }}</strong>
+          <span>Status: {{ processTaskTarget.status }}</span>
+          <span>Location: {{ getTaskLocationName(processTaskTarget) }}</span>
+          <span>Assigned by: {{ getAssignedByUserName(processTaskTarget.assignedByUserId) }}</span>
+          <span *ngIf="processTaskAction === 'request-reopen'">
+            Linked record: {{ getTaskLinkedObjectSummary(processTaskTarget) }}
+          </span>
+          <span *ngIf="processTaskAction === 'request-reopen'">
+            This request will be sent to {{ getTaskReopenRecipientName(processTaskTarget) }}.
+          </span>
+        </div>
+
+        <label class="form-group" *ngIf="processTaskAction === 'request-reopen'">
+          <span>Reason</span>
+          <textarea
+            rows="3"
+            [(ngModel)]="processTaskReason"
+            [ngModelOptions]="{ standalone: true }"
+          ></textarea>
+        </label>
+
+        <div class="error-message" *ngIf="processTaskError">
+          {{ processTaskError }}
+        </div>
+
+        <div class="form-actions">
+          <button
+            class="save-btn"
+            type="button"
+            [class.warning-btn]="processTaskAction === 'undo'"
+            [disabled]="processTaskLoadingId === processTaskTarget.id"
+            (click)="confirmTaskProcessAction()"
+          >
+            {{ processTaskLoadingId === processTaskTarget.id ? 'Working...' : getTaskProcessConfirmLabel() }}
+          </button>
+          <button
+            class="secondary-btn"
+            type="button"
+            [disabled]="processTaskLoadingId === processTaskTarget.id"
+            (click)="closeTaskProcessModal()"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" *ngIf="adminStatusConfirmTaskId !== null">
+      <div class="modal-card" appScrollIntoViewOnOpen>
+        <h2>Confirm task status change</h2>
+        <p>
+          Changing task status manually can affect the assigned user's workflow. It is safer to
+          use the task process buttons when possible.
+        </p>
+        <div class="task-process-summary">
+          <strong>Status change</strong>
+          <span>{{ adminStatusOldStatus }} to {{ adminStatusNewStatus }}</span>
+        </div>
+
+        <div class="error-message" *ngIf="adminStatusConfirmError">
+          {{ adminStatusConfirmError }}
+        </div>
+
+        <div class="form-actions">
+          <button
+            class="save-btn"
+            type="button"
+            [disabled]="isSaving"
+            (click)="confirmAdminStatusChange()"
+          >
+            {{ isSaving ? 'Saving...' : 'Confirm Change' }}
+          </button>
+          <button
+            class="secondary-btn"
+            type="button"
+            [disabled]="isSaving"
+            (click)="closeAdminStatusConfirm()"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="error-box" *ngIf="deleteError">
+      {{ deleteError }}
+    </div>
+
+    <form class="add-form-card" *ngIf="showAddForm" [formGroup]="taskForm" (ngSubmit)="saveTask()">
+      <h2>{{ isEditMode ? 'Edit Task' : 'Add Task' }}</h2>
+      <p class="form-note" *ngIf="!canCreateTasks && isEditMode">
+        You can update only the task status.
+      </p>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="title">Title</label>
+          <input
+            id="title"
+            type="text"
+            formControlName="title"
+            [class.invalid-field]="taskForm.get('title')?.invalid && taskForm.get('title')?.touched"
+          />
+          <div
+            class="field-error"
+            *ngIf="taskForm.get('title')?.hasError('required') && taskForm.get('title')?.touched"
+          >
+            Title is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="assignedUserId">Assigned to</label>
+          <select
+            id="assignedUserId"
+            formControlName="assignedUserId"
+            [class.invalid-field]="
+              taskForm.get('assignedUserId')?.invalid && taskForm.get('assignedUserId')?.touched
+            "
+          >
+            <option *ngFor="let user of assignableUsers" [ngValue]="user.id">
+              {{ user.name }} - {{ user.role }}
+            </option>
+          </select>
+          <div
+            class="field-error"
+            *ngIf="
+              taskForm.get('assignedUserId')?.hasError('required') &&
+              taskForm.get('assignedUserId')?.touched
+            "
+          >
+            Assigned user is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="locationId">Task location</label>
+          <select
+            id="locationId"
+            formControlName="locationId"
+            [attr.disabled]="!selectedAssignedUser || isTaskLocationLocked ? true : null"
+            [class.invalid-field]="taskForm.get('locationId')?.invalid && taskForm.get('locationId')?.touched"
+          >
+            <option [ngValue]="null">Select location</option>
+            <option *ngFor="let location of taskLocationOptions" [ngValue]="location.id">
+              {{ location.name }}
+            </option>
+          </select>
+          <p class="field-hint">{{ getTaskLocationHelperText() }}</p>
+          <div
+            class="field-error"
+            *ngIf="taskForm.get('locationId')?.hasError('required') && taskForm.get('locationId')?.touched"
+          >
+            Task location is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="orderId">Order</label>
+          <select id="orderId" formControlName="orderId">
+            <option [ngValue]="null">No order</option>
+            <option *ngFor="let order of selectableOrders" [ngValue]="order.id">
+              {{ order.orderNumber }} - {{ order.customerName }}
+            </option>
+          </select>
+          <p class="field-hint" *ngIf="hasSelectedProductionJob()">
+            {{ getProductionJobOrderLockMessage() }}
+          </p>
+        </div>
+
+        <div class="form-group" *ngIf="canCreateTasks">
+          <label for="productionJobId">Production job</label>
+          <select id="productionJobId" formControlName="productionJobId">
+            <option [ngValue]="null">No production job</option>
+            <option *ngFor="let productionJob of selectableProductionJobs" [ngValue]="productionJob.id">
+              {{ productionJob.jobNumber }} - {{ productionJob.status }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group form-group-full">
+          <label for="description">Description</label>
+          <textarea
+            id="description"
+            rows="4"
+            formControlName="description"
+            [class.invalid-field]="
+              taskForm.get('description')?.invalid && taskForm.get('description')?.touched
+            "
+          ></textarea>
+          <div
+            class="field-error"
+            *ngIf="
+              taskForm.get('description')?.hasError('required') &&
+              taskForm.get('description')?.touched
+            "
+          >
+            Description is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="dueDate">Due Date</label>
+          <input
+            id="dueDate"
+            type="date"
+            formControlName="dueDate"
+            [attr.max]="getSelectedProductionJobDueDate()"
+            [class.invalid-field]="
+              (taskForm.get('dueDate')?.invalid && taskForm.get('dueDate')?.touched) ||
+              (isTaskDueDateLaterThanProductionJob() && taskForm.get('dueDate')?.touched)
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              taskForm.get('dueDate')?.hasError('required') && taskForm.get('dueDate')?.touched
+            "
+          >
+            Due Date is required.
+          </div>
+          <div
+            class="field-error"
+            *ngIf="isTaskDueDateLaterThanProductionJob() && taskForm.get('dueDate')?.touched"
+          >
+            {{ getTaskDueDateProductionJobMessage() }}
+          </div>
+          <p
+            class="field-hint"
+            *ngIf="getSelectedProductionJobDueDate() && !isTaskDueDateLaterThanProductionJob()"
+          >
+            Task due date can be no later than the selected production job due date:
+            {{ getSelectedProductionJobDueDate() }}.
+          </p>
+        </div>
+
+        <div class="form-group" *ngIf="isEditMode">
+          <label for="status">Status</label>
+          <select
+            id="status"
+            formControlName="status"
+            [class.invalid-field]="
+              taskForm.get('status')?.invalid && taskForm.get('status')?.touched
+            "
+          >
+            <option value="Not Started">Not Started</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+          </select>
+          <p class="field-hint" *ngIf="!isAdmin">
+            Status changes are controlled by the assigned user process buttons.
+          </p>
+        </div>
+        <div class="form-group">
+          <label for="priority">Priority</label>
+          <select
+            id="priority"
+            formControlName="priority"
+            [class.invalid-field]="
+              taskForm.get('priority')?.invalid && taskForm.get('priority')?.touched
+            "
+          >
+            <option value="Low">Low</option>
+            <option value="Medium">Medium</option>
+            <option value="High">High</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="linkage-note panel-info" *ngIf="hasSelectedParentLink()">
+        <strong>Selected work connection</strong>
+
+        <div class="task-details-grid">
+          <div *ngIf="taskForm.getRawValue().orderId != null">
+            <span class="detail-label">Order</span>
+            <strong>{{ getSelectedOrderNumber() }}</strong>
+          </div>
+
+          <div *ngIf="taskForm.getRawValue().orderId != null">
+            <span class="detail-label">Order Status</span>
+            <strong>{{ getSelectedOrderStatus() }}</strong>
+          </div>
+
+          <ng-container *ngIf="hasSelectedProductionJob()">
+            <div>
+              <span class="detail-label">Production Job</span>
+              <strong>{{ getSelectedProductionJobNumber() }}</strong>
+            </div>
+
+            <div>
+              <span class="detail-label">Production Status</span>
+              <strong>{{ getSelectedProductionJobStatus() }}</strong>
+            </div>
+
+            <div>
+              <span class="detail-label">Order</span>
+              <strong>{{ getSelectedProductionJobParentOrderNumber() }}</strong>
+            </div>
+
+            <div>
+              <span class="detail-label">Order Status</span>
+              <strong>{{ getSelectedProductionJobParentOrderStatus() }}</strong>
+            </div>
+
+            <div>
+              <span class="detail-label">Production Due Date</span>
+              <strong>{{ getSelectedProductionJobDueDate() }}</strong>
+            </div>
+          </ng-container>
+        </div>
+
+        <p *ngIf="hasSelectedProductionJob()">
+          The order is filled automatically from the selected production job.
+        </p>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <div class="reopen-request-panel panel-warning" *ngIf="canShowReopenRequestAction()">
+        <div class="request-panel-heading">
+          <div>
+            <strong>Need this task reopened?</strong>
+            <p>Send a request so the right person can review it.</p>
+          </div>
+
+          <button
+            class="secondary-btn"
+            type="button"
+            *ngIf="requestFormTaskId !== editingTaskId"
+            (click)="openReopenRequestForm()"
+          >
+            Send request
+          </button>
+        </div>
+
+        <div class="request-form" *ngIf="requestFormTaskId === editingTaskId">
+          <label for="reopenRequestMessage">Message</label>
+          <textarea
+            id="reopenRequestMessage"
+            rows="3"
+            placeholder="Why should this task be reopened?"
+            [(ngModel)]="requestMessage"
+            [ngModelOptions]="{ standalone: true }"
+          ></textarea>
+
+          <div class="error-message" *ngIf="requestError">
+            {{ requestError }}
+          </div>
+
+          <div class="form-actions">
+            <button
+              class="save-btn"
+              type="button"
+              [disabled]="isSendingRequest"
+              (click)="sendReopenRequest()"
+            >
+              {{ isSendingRequest ? 'Sending...' : 'Send request' }}
+            </button>
+            <button
+              class="secondary-btn"
+              type="button"
+              [disabled]="isSendingRequest"
+              (click)="cancelReopenRequestForm()"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+
+        <div class="success-message" *ngIf="requestSuccess">
+          {{ requestSuccess }}
+        </div>
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update' : 'Save' }}
+      </button>
+    </form>
+
+    <div class="toolbar">
+      <input type="text" placeholder="Search tasks..." [(ngModel)]="searchTerm" />
+
+      <select [(ngModel)]="selectedStatus">
+        <option value="All">All Statuses</option>
+        <option value="Not Started">Not Started</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Completed">Completed</option>
+      </select>
+
+      <select [(ngModel)]="selectedPriority">
+        <option value="All">All Priorities</option>
+        <option value="Low">Low</option>
+        <option value="Medium">Medium</option>
+        <option value="High">High</option>
+      </select>
+
+      <select *ngIf="canFilterByProductionJob" [(ngModel)]="selectedProductionJobStatus">
+        <option value="All">All</option>
+        <option value="No Production Job">No Production Job</option>
+        <option value="Pending">Pending</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Completed">Completed</option>
+      </select>
+    </div>
+
+    <section class="task-table-section" *ngIf="isAdmin">
+      <div class="task-section-header">
+        <h2>All tasks</h2>
+        <span class="table-count">{{ adminVisibleTasks.length }} Tasks</span>
+      </div>
+      <div class="location-tabs" role="tablist" aria-label="Task locations">
+        <button
+          type="button"
+          *ngFor="let tab of adminLocationTabs"
+          [class.active]="selectedAdminLocationTab === tab.id"
+          (click)="selectedAdminLocationTab = tab.id"
+        >
+          {{ tab.name }}
+        </button>
+      </div>
+      <ng-container
+        *ngTemplateOutlet="
+          taskTable;
+          context: {
+            tasks: adminVisibleTasks,
+            showAssignedTo: true,
+            showAssignedBy: true,
+            showProcessActions: false,
+            emptyMessage: 'No tasks found for this location.'
+          }
+        "
+      ></ng-container>
+    </section>
+
+    <section class="task-table-section" *ngIf="!isAdmin">
+      <div class="task-section-header">
+        <h2>Tasks assigned to me</h2>
+        <span class="table-count">{{ assignedToMeTasks.length }} Tasks assigned to me</span>
+      </div>
+      <div class="location-tabs" role="tablist" aria-label="Assigned task locations">
+        <button
+          type="button"
+          *ngFor="let tab of userLocationTabs"
+          [class.active]="selectedAssignedToMeLocationTab === tab.id"
+          (click)="selectedAssignedToMeLocationTab = tab.id"
+        >
+          {{ tab.name }}
+        </button>
+      </div>
+      <ng-container
+        *ngTemplateOutlet="
+          taskTable;
+          context: {
+            tasks: assignedToMeTasks,
+            showAssignedTo: false,
+            showAssignedBy: true,
+            showProcessActions: true,
+            emptyMessage: 'You have no tasks assigned to you.'
+          }
+        "
+      ></ng-container>
+    </section>
+
+    <section class="task-table-section" *ngIf="!isAdmin && !isWorker">
+      <div class="task-section-header">
+        <h2>Tasks I assigned to others</h2>
+        <span class="table-count">{{ assignedByMeTasks.length }} Tasks I assigned</span>
+      </div>
+      <div class="location-tabs" role="tablist" aria-label="Assigned-by-me task locations">
+        <button
+          type="button"
+          *ngFor="let tab of userLocationTabs"
+          [class.active]="selectedAssignedByMeLocationTab === tab.id"
+          (click)="selectedAssignedByMeLocationTab = tab.id"
+        >
+          {{ tab.name }}
+        </button>
+      </div>
+      <ng-container
+        *ngTemplateOutlet="
+          taskTable;
+          context: {
+            tasks: assignedByMeTasks,
+            showAssignedTo: true,
+            showAssignedBy: false,
+            showProcessActions: false,
+            emptyMessage: 'You have not assigned any tasks.'
+          }
+        "
+      ></ng-container>
+    </section>
+
+    <ng-template
+      #taskTable
+      let-tasks="tasks"
+      let-showAssignedTo="showAssignedTo"
+      let-showAssignedBy="showAssignedBy"
+      let-showProcessActions="showProcessActions"
+      let-emptyMessage="emptyMessage"
+    >
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th *ngIf="showAssignedTo">Assigned To</th>
+            <th *ngIf="showAssignedBy">Assigned By</th>
+            <th>Order</th>
+            <th>Production Job</th>
+            <th>Location</th>
+            <th>Due Date</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <ng-container *ngFor="let task of tasks">
+            <tr
+              class="clickable-detail-row"
+              [class.focused-row]="isFocusedTask(task.id) || expandedTaskId === task.id"
+              tabindex="0"
+              [attr.aria-expanded]="expandedTaskId === task.id"
+              (click)="toggleTaskDetails(task.id)"
+              (keydown.enter)="toggleTaskDetails(task.id)"
+              (keydown.space)="toggleTaskDetails(task.id); $event.preventDefault()"
+            >
+              <td>{{ task.id }}</td>
+              <td>{{ task.title }}</td>
+              <td *ngIf="showAssignedTo">{{ getAssignedUserName(task.assignedUserId) }}</td>
+              <td *ngIf="showAssignedBy">{{ getAssignedByUserName(task.assignedByUserId) }}</td>
+              <td>{{ getOrderLabel(task.orderId) }}</td>
+              <td>{{ getProductionJobLabel(task.productionJobId) }}</td>
+              <td>{{ getTaskLocationName(task) }}</td>
+              <td>{{ task.dueDate }}</td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class.not-started]="task.status === 'Not Started'"
+                  [class.in-progress]="task.status === 'In Progress'"
+                  [class.completed]="task.status === 'Completed'"
+                >
+                  {{ task.status }}
+                </span>
+              </td>
+              <td>
+                <span
+                  class="priority-badge"
+                  [class.low]="task.priority === 'Low'"
+                  [class.medium]="task.priority === 'Medium'"
+                  [class.high]="task.priority === 'High'"
+                >
+                  {{ task.priority }}
+                </span>
+              </td>
+              <td class="actions-cell" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                <ng-container *ngIf="showProcessActions && canProcessTask(task)">
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="task.status === 'Not Started'"
+                    (click)="openTaskProcessModal(task, 'start')"
+                  >
+                    Start Task
+                  </button>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="task.status === 'In Progress'"
+                    (click)="openTaskProcessModal(task, 'complete')"
+                  >
+                    Complete Task
+                  </button>
+                  <button
+                    class="warning-btn"
+                    type="button"
+                    *ngIf="task.status === 'In Progress'"
+                    (click)="openTaskProcessModal(task, 'undo')"
+                  >
+                    ↩ Undo
+                  </button>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="task.status === 'Completed' && canDirectlyReopenTask(task)"
+                    (click)="openTaskProcessModal(task, 'reopen')"
+                  >
+                    Re-open Task
+                  </button>
+                  <button
+                    class="secondary-btn"
+                    type="button"
+                    *ngIf="shouldShowRequestReopenButton(task)"
+                    (click)="openTaskProcessModal(task, 'request-reopen')"
+                  >
+                    Request Re-open
+                  </button>
+                  <span class="request-state-badge pending" *ngIf="hasPendingTaskReopenRequest(task)">
+                    Re-open request sent
+                  </span>
+                  <span class="request-state-badge rejected" *ngIf="hasRejectedTaskReopenRequest(task)">
+                    Re-open request rejected
+                  </span>
+                  <span
+                    class="request-state-badge approved"
+                    *ngIf="
+                      task.status === 'Completed' &&
+                      !canDirectlyReopenTask(task) &&
+                      getApprovedTaskRequest(task.id) &&
+                      !hasPendingTaskReopenRequest(task) &&
+                      !hasRejectedTaskReopenRequest(task)
+                    "
+                  >
+                    Related record still completed
+                  </span>
+                  <span class="request-state-badge approved" *ngIf="shouldShowLinkedRecordGuidance(task)">
+                    Re-open linked record first
+                  </span>
+                </ng-container>
+                <button
+                  class="edit-btn"
+                  type="button"
+                  *ngIf="canEditTask(task)"
+                  (click)="startEdit(task)"
+                >
+                  Edit
+                </button>
+
+                <button
+                  class="delete-btn"
+                  type="button"
+                  *ngIf="canDeleteTask(task)"
+                  (click)="deleteTask(task)"
+                  [disabled]="deletingTaskId === task.id"
+                >
+                  {{ deletingTaskId === task.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedTaskId === task.id" class="details-row">
+              <td [attr.colspan]="getTaskTableColumnCount(showAssignedBy, showAssignedTo)">
+                <div class="task-details-box">
+                  <div class="details-header">
+                    <h4>Task Summary</h4>
+                    <button class="print-btn" type="button" (click)="openTaskPrint(task.id)">
+                      Print
+                    </button>
+                  </div>
+
+                  <div class="linkage-chain">
+                    <span>Task #{{ task.id }}</span>
+                    <span *ngIf="task.productionJobId != null">
+                      {{ getTaskProductionJobNumber(task) }}
+                    </span>
+                    <span *ngIf="task.orderId != null">{{ getTaskOrderNumber(task) }}</span>
+                  </div>
+
+                  <div class="task-details-grid">
+                    <div>
+                      <span class="detail-label">Connected To</span>
+                      <strong>{{ getTaskLinkPathSummary(task) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Order</span>
+                      <strong>{{ getTaskOrderNumber(task) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Production Job</span>
+                      <strong>{{ getTaskProductionJobNumber(task) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Production Status</span>
+                      <strong>{{ getTaskProductionJobStatus(task) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Order Status</span>
+                      <strong>{{ getTaskOrderStatus(task) }}</strong>
+                    </div>
+
+                    <div>
+                      <span class="detail-label">Production Due Date</span>
+                      <strong>{{ getTaskProductionDueDate(task) }}</strong>
+                    </div>
+
+                    <div class="form-group-full">
+                      <span class="detail-label">Description</span>
+                      <strong>{{ task.description || 'No description' }}</strong>
+                    </div>
+                  </div>
+
+                  <p class="linkage-note panel-info">
+                    {{ getTaskLinkageNote(task) }}
+                  </p>
+
+                  <p class="linkage-note panel-info">
+                    {{ getTaskDueDateParentNote(task) }}
+                  </p>
+
+                  <p class="linkage-note panel-warning" *ngIf="getTaskLockReasonNote(task)">
+                    {{ getTaskLockReasonNote(task) }}
+                  </p>
+
+                  <div class="requests-section">
+                    <div class="section-heading">
+                      <h4>Reopen requests</h4>
+                      <button
+                        class="secondary-btn"
+                        type="button"
+                        *ngIf="getPendingTaskRequest(task.id) as pendingRequest"
+                        (click)="openRequestDetails(pendingRequest.id)"
+                      >
+                        Open request
+                      </button>
+                    </div>
+
+                    <div class="loading-box" *ngIf="isTaskRequestsLoading(task.id)">
+                      Loading related requests...
+                    </div>
+
+                    <div
+                      class="request-summary-panel panel-warning"
+                      *ngIf="!isTaskRequestsLoading(task.id) && getPendingTaskRequest(task.id) as pendingRequest"
+                    >
+                      <strong>Waiting for review</strong>
+                      <p>{{ getRequestStatusMessage(pendingRequest) }}</p>
+                    </div>
+
+                    <div
+                      class="request-summary-list"
+                      *ngIf="!isTaskRequestsLoading(task.id) && getTaskRequests(task.id).length > 0"
+                    >
+                      <article class="request-summary-card" *ngFor="let request of getTaskRequests(task.id)">
+                        <div class="request-summary-header">
+                          <strong>{{ request.title }}</strong>
+                          <span
+                            class="status-badge"
+                            [class.pending]="request.status === 'Pending'"
+                            [class.approved]="request.status === 'Approved'"
+                            [class.rejected]="request.status === 'Rejected'"
+                          >
+                            {{ request.status }}
+                          </span>
+                        </div>
+                        <p>{{ request.message }}</p>
+                        <div class="request-summary-meta">
+                          <span>{{ getRequestDate(request) }}</span>
+                          <button
+                            class="secondary-btn"
+                            type="button"
+                            (click)="openRequestDetails(request.id)"
+                          >
+                            Open request
+                          </button>
+                        </div>
+                      </article>
+                    </div>
+
+                    <div
+                      class="empty-state"
+                      *ngIf="!isTaskRequestsLoading(task.id) && getTaskRequests(task.id).length === 0"
+                    >
+                      No reopen requests yet.
+                    </div>
+                  </div>
+
+                  <div class="activity-section">
+                    <h4>Recent Activity</h4>
+                    <app-activity-list
+                      [activities]="getTaskActivity(task.id)"
+                      [isLoading]="isTaskActivityLoading(task.id)"
+                      [compact]="true"
+                      emptyMessage="No recent activity for this task yet."
+                    ></app-activity-list>
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="task"
+                    [entityId]="task.id"
+                    [showProofUpload]="task.status === 'Completed'"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="tasks.length === 0">
+            <td
+              [attr.colspan]="getTaskTableColumnCount(showAssignedBy, showAssignedTo)"
+              class="empty-state"
+            >
+              {{ emptyMessage }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    </ng-template>
+  </ng-container>
+</div>

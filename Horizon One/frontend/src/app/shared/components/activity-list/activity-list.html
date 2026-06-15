@@ -1,0 +1,36 @@
+<div class="activity-list" [class.compact]="compact">
+  <div class="activity-loading" *ngIf="isLoading">Loading activity...</div>
+
+  <ng-container *ngIf="!isLoading">
+    <article class="activity-item" *ngFor="let activity of activities; trackBy: trackActivity">
+      <div class="activity-marker"></div>
+
+      <div class="activity-content">
+        <div class="activity-heading">
+          <h3>{{ activity.title }}</h3>
+          <span>{{ getActivityDate(activity) }}</span>
+        </div>
+
+        <p>{{ activity.message }}</p>
+
+        <div class="activity-meta">
+          <span>{{ activity.actorName }}</span>
+
+          <a
+            *ngIf="showRelatedLink"
+            [routerLink]="getEntityRoute(activity)"
+            [queryParams]="getEntityQueryParams(activity)"
+          >
+            {{ getEntityLabel(activity) }}
+          </a>
+
+          <span *ngIf="!showRelatedLink">{{ getEntityLabel(activity) }}</span>
+        </div>
+      </div>
+    </article>
+
+    <div class="activity-empty" *ngIf="activities.length === 0">
+      {{ emptyMessage }}
+    </div>
+  </ng-container>
+</div>

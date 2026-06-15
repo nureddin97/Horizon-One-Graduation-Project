@@ -1,0 +1,348 @@
+<div class="management-overview-page">
+  <div class="page-header">
+    <div>
+      <h1>Management Overview</h1>
+      <p>See what needs attention across orders, production, tasks, stock, requests, and recent activity.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button class="export-btn" type="button" [disabled]="!overview" (click)="exportSummary()">
+        Export summary CSV
+      </button>
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="!overview"
+        (click)="exportAttentionLists()"
+      >
+        Export lists CSV
+      </button>
+      <a class="header-link" routerLink="/dashboard">Back to dashboard</a>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading management overview...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError && overview">
+    <div class="guide-panel">
+      <div>
+        <h2>Review path</h2>
+        <p>Use the summary cards first, then open the lists with the highest counts.</p>
+      </div>
+      <div class="guide-actions">
+        <a routerLink="/requests">Requests</a>
+        <a routerLink="/purchase-orders">Purchasing</a>
+        <a routerLink="/stock-history">Stock history</a>
+      </div>
+    </div>
+
+    <div class="filters-card">
+      <div class="filter-copy">
+        <h2>Time period</h2>
+        <p>{{ overview.liveSummaryNote }} {{ overview.periodScopeNote }}</p>
+        <p class="visibility-note" *ngIf="overview.visibilityNote">{{ overview.visibilityNote }}</p>
+      </div>
+
+      <div class="period-buttons">
+        <button
+          *ngFor="let option of periodOptions"
+          type="button"
+          [class.active]="selectedPeriod === option.value"
+          (click)="selectPeriod(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <article class="summary-card" *ngFor="let card of summaryCards; trackBy: trackSummaryCard">
+        <span>{{ card.label }}</span>
+        <strong>{{ card.value }}</strong>
+        <p>{{ card.description }}</p>
+      </article>
+    </div>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Orders Overview</h2>
+          <p>Keep open orders moving and spot anything slipping behind.</p>
+        </div>
+        <a routerLink="/orders">Open orders</a>
+      </div>
+
+      <div class="section-grid">
+        <article class="list-card" *ngFor="let card of orderCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Production Overview</h2>
+          <p>See what is ready to move forward and what is blocked on the shop floor.</p>
+        </div>
+        <a routerLink="/production-jobs">Open production</a>
+      </div>
+
+      <div class="section-grid">
+        <article class="list-card" *ngFor="let card of productionCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Tasks Overview</h2>
+          <p>Keep deadlines visible and pull forward the work that needs coordination.</p>
+        </div>
+        <a routerLink="/tasks">Open tasks</a>
+      </div>
+
+      <div class="section-grid">
+        <article class="list-card" *ngFor="let card of taskCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Inventory Overview</h2>
+          <p>Watch stock pressure early and find the items that could slow down fulfillment.</p>
+        </div>
+        <a routerLink="/items">Open inventory</a>
+      </div>
+
+      <div class="section-grid">
+        <article class="list-card" *ngFor="let card of inventoryCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Requests Overview</h2>
+          <p>Stay on top of work approvals and recent reopen decisions.</p>
+        </div>
+        <a routerLink="/requests">Open requests</a>
+      </div>
+
+      <div class="section-grid requests-grid">
+        <article class="list-card" *ngFor="let card of requestCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+                <a
+                  *ngIf="item.secondaryRoute && item.secondaryFocusId"
+                  [routerLink]="item.secondaryRoute"
+                  [queryParams]="{ focus: item.secondaryFocusId }"
+                >
+                  {{ item.secondaryLabel }}
+                </a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Purchasing Overview</h2>
+          <p>Track what still needs receiving and which materials still need replenishment.</p>
+        </div>
+        <a routerLink="/purchase-orders">Open purchase orders</a>
+      </div>
+
+      <div class="section-grid">
+        <article class="list-card" *ngFor="let card of purchasingCards; trackBy: trackListCard">
+          <div class="list-card-header">
+            <div>
+              <h3>{{ card.title }}</h3>
+              <p>Top 5 shown</p>
+            </div>
+            <a [routerLink]="card.route">{{ card.actionLabel }}</a>
+          </div>
+
+          <div class="list-rows" *ngIf="card.items.length > 0">
+            <article class="list-row" *ngFor="let item of card.items; trackBy: trackOverviewItem">
+              <div class="row-copy">
+                <div class="row-topline">
+                  <strong>{{ item.title }}</strong>
+                  <span class="row-badge" *ngIf="item.badge">{{ item.badge }}</span>
+                </div>
+                <p>{{ item.subtitle }}</p>
+                <span class="row-meta" *ngIf="item.meta">{{ item.meta }}</span>
+              </div>
+
+              <div class="row-actions">
+                <a [routerLink]="item.route" [queryParams]="{ focus: item.focusId }">Open</a>
+              </div>
+            </article>
+          </div>
+          <div class="empty-state compact-empty" *ngIf="card.items.length === 0">
+            {{ card.emptyMessage }}
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="overview-section">
+      <div class="section-heading">
+        <div>
+          <h2>Recent Activity</h2>
+          <p>A quick snapshot of the latest changes across the system.</p>
+        </div>
+        <a routerLink="/activity">Open activity</a>
+      </div>
+
+      <div class="activity-card">
+        <app-activity-list
+          [activities]="overview.recentActivity"
+          [showRelatedLink]="true"
+          [compact]="true"
+          emptyMessage="No activity was recorded for this period."
+        ></app-activity-list>
+      </div>
+    </section>
+  </ng-container>
+</div>

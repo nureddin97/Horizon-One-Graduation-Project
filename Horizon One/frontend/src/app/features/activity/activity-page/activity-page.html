@@ -1,0 +1,57 @@
+<div class="activity-page">
+  <div class="page-header">
+    <div>
+      <h1>Activity</h1>
+      <p>Recent changes across orders, production jobs, tasks, and requests.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="activities.length === 0"
+        (click)="exportActivity()"
+      >
+        Export CSV
+      </button>
+    </div>
+  </div>
+
+  <div class="filters-card">
+    <label>
+      <span>Type</span>
+      <select [(ngModel)]="selectedEntityType" (change)="loadActivity()">
+        <option *ngFor="let option of entityTypeOptions" [ngValue]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+
+    <label>
+      <span>Time</span>
+      <select [(ngModel)]="selectedPeriod" (change)="loadActivity()">
+        <option *ngFor="let option of periodOptions" [ngValue]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+  </div>
+
+  <div class="guide-panel">
+    <div>
+      <h2>Activity timeline</h2>
+      <p>Use this page to explain what changed, who changed it, and where to open the related record.</p>
+    </div>
+  </div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <app-activity-list
+    [activities]="activities"
+    [isLoading]="isLoading"
+    [showRelatedLink]="true"
+    emptyMessage="No recent activity yet. Try a wider time range or another type."
+  ></app-activity-list>
+</div>

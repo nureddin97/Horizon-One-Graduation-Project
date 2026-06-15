@@ -1,0 +1,1134 @@
+<div class="items-page">
+  <div class="page-header">
+    <div>
+      <h1>Items</h1>
+      <p>Manage products and materials in clear inventory tabs.</p>
+    </div>
+
+    <div class="page-header-actions">
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredItems.length === 0"
+        (click)="exportItems()"
+      >
+        Export CSV
+      </button>
+
+      <button
+        class="export-btn"
+        type="button"
+        [disabled]="filteredItems.length === 0"
+        (click)="exportPriceHistory()"
+      >
+        Export price history
+      </button>
+
+      <button
+        class="add-btn"
+        *ngIf="canManageItems"
+        [class.cancel-toggle]="showAddForm"
+        (click)="toggleAddForm()"
+      >
+        {{ showAddForm ? 'Cancel' : 'Add' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="loading-box" *ngIf="isLoading">Loading items...</div>
+
+  <div class="error-box" *ngIf="!isLoading && loadError">
+    {{ loadError }}
+  </div>
+
+  <ng-container *ngIf="!isLoading && !loadError">
+    <div class="info-banner" *ngIf="focusNotice">
+      {{ focusNotice }}
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-card">
+        <span>Products</span>
+        <strong>{{ getTypeCount('Product') }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Materials</span>
+        <strong>{{ getTypeCount('Material') }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Low stock</span>
+        <strong>{{ getLowStockCount() }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>Out of stock</span>
+        <strong>{{ getOutOfStockCount() }}</strong>
+      </div>
+    </div>
+
+    <div class="guide-panel">
+      <div>
+        <h2>Inventory guide</h2>
+        <p>Products are sold on orders. Materials are purchased and used in production.</p>
+      </div>
+    </div>
+
+    <div class="form-note">
+      Product stock can increase when production is completed. Material stock changes when
+      production uses materials, production is reopened, purchases are received, or stock is
+      adjusted.
+    </div>
+
+    <form class="add-form-card" *ngIf="showAddForm" [formGroup]="itemForm" (ngSubmit)="saveItem()">
+      <h2>{{ isEditMode ? 'Edit Item' : 'Add Item' }}</h2>
+
+      <div class="form-note">
+        Products can be used in orders. Materials are kept for production and inventory use.
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="itemType">Item Type</label>
+          <select id="itemType" formControlName="itemType">
+            <option value="Product">Product</option>
+            <option value="Material">Material</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            formControlName="name"
+            [class.invalid-field]="itemForm.get('name')?.invalid && itemForm.get('name')?.touched"
+          />
+          <div
+            class="field-error"
+            *ngIf="itemForm.get('name')?.hasError('required') && itemForm.get('name')?.touched"
+          >
+            Name is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="sku">SKU</label>
+          <input
+            id="sku"
+            type="text"
+            formControlName="sku"
+            [class.invalid-field]="itemForm.get('sku')?.invalid && itemForm.get('sku')?.touched"
+          />
+          <div
+            class="field-error"
+            *ngIf="itemForm.get('sku')?.hasError('required') && itemForm.get('sku')?.touched"
+          >
+            SKU is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="category">Category</label>
+          <input
+            id="category"
+            type="text"
+            formControlName="category"
+            [class.invalid-field]="
+              itemForm.get('category')?.invalid && itemForm.get('category')?.touched
+            "
+          />
+          <div
+            class="field-error"
+            *ngIf="
+              itemForm.get('category')?.hasError('required') && itemForm.get('category')?.touched
+            "
+          >
+            Category is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="unit">Unit</label>
+          <select
+            id="unit"
+            formControlName="unit"
+            [class.invalid-field]="itemForm.get('unit')?.invalid && itemForm.get('unit')?.touched"
+          >
+            <option *ngFor="let unit of itemUnits" [value]="unit">
+              {{ unit }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="price">{{ isMaterialFormItem ? 'Purchase price' : 'Selling price' }}</label>
+          <input
+            id="price"
+            type="number"
+            formControlName="price"
+            [class.invalid-field]="itemForm.get('price')?.invalid && itemForm.get('price')?.touched"
+          />
+          <p class="field-hint" *ngIf="isMaterialFormItem">
+            Used as the general buying price when no supplier price is selected.
+          </p>
+          <div
+            class="field-error"
+            *ngIf="itemForm.get('price')?.hasError('min') && itemForm.get('price')?.touched"
+          >
+            Price must be 0 or more.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="priceCurrency">Currency</label>
+          <select id="priceCurrency" formControlName="priceCurrency">
+            <option *ngFor="let currency of supportedCurrencies" [ngValue]="currency">
+              {{ currency }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="priceChangeReason">Reason</label>
+          <input
+            id="priceChangeReason"
+            type="text"
+            formControlName="priceChangeReason"
+            maxlength="200"
+            placeholder="Optional"
+          />
+          <p class="field-hint">Add a short note when the price changes.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="stock">Stock</label>
+          <input
+            id="stock"
+            type="number"
+            [attr.step]="getQuantityStep(itemForm.get('unit')?.value)"
+            [attr.inputmode]="getQuantityInputMode(itemForm.get('unit')?.value)"
+            formControlName="stock"
+            [class.invalid-field]="itemForm.get('stock')?.invalid && itemForm.get('stock')?.touched"
+          />
+          <p class="field-hint">
+            This item is tracked in {{ itemForm.get('unit')?.value || 'pcs' }}.
+          </p>
+          <div
+            class="field-error"
+            *ngIf="itemForm.get('stock')?.hasError('required') && itemForm.get('stock')?.touched"
+          >
+            Stock is required.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="minimumStockLevel">Minimum stock level</label>
+          <input
+            id="minimumStockLevel"
+            type="number"
+            [attr.step]="getQuantityStep(itemForm.get('unit')?.value)"
+            [attr.inputmode]="getQuantityInputMode(itemForm.get('unit')?.value)"
+            formControlName="minimumStockLevel"
+            [class.invalid-field]="
+              itemForm.get('minimumStockLevel')?.invalid &&
+              itemForm.get('minimumStockLevel')?.touched
+            "
+          />
+          <p class="field-hint">Leave blank to use the usual alert level of 5.</p>
+          <div
+            class="field-error"
+            *ngIf="
+              itemForm.get('minimumStockLevel')?.hasError('min') &&
+              itemForm.get('minimumStockLevel')?.touched
+            "
+          >
+            Minimum stock level cannot be negative.
+          </div>
+        </div>
+
+        <div class="form-group form-group-full">
+          <label for="description">Description</label>
+          <textarea id="description" rows="3" formControlName="description"></textarea>
+        </div>
+
+        <div class="form-group form-group-full image-upload-field">
+          <label for="itemImage">Main image</label>
+          <input
+            id="itemImage"
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+            [disabled]="isUploadingItemImage || isSaving"
+            (change)="uploadItemImage($event)"
+          />
+          <p class="field-hint">
+            Add a product or material image. PNG, JPG, and WEBP files are supported.
+          </p>
+          <p class="field-hint" *ngIf="selectedItemImageFile">
+            Selected: {{ selectedItemImageFile.name }}
+          </p>
+          <div class="field-error" *ngIf="imageUploadError">
+            {{ imageUploadError }}
+          </div>
+        </div>
+      </div>
+
+      <div class="error-message" *ngIf="formError">
+        {{ formError }}
+      </div>
+
+      <button class="save-btn" type="submit" [disabled]="isSaving">
+        {{ isSaving ? 'Saving...' : isEditMode ? 'Update Item' : 'Save Item' }}
+      </button>
+    </form>
+
+    <div class="error-message" *ngIf="actionError">
+      {{ actionError }}
+    </div>
+
+    <div class="item-tabs" role="tablist" aria-label="Item type">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="selectedItemTab === 'Product'"
+        [attr.aria-selected]="selectedItemTab === 'Product'"
+        (click)="switchItemTab('Product')"
+      >
+        Products
+        <span>{{ getTabItems('Product').length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="selectedItemTab === 'Material'"
+        [attr.aria-selected]="selectedItemTab === 'Material'"
+        (click)="switchItemTab('Material')"
+      >
+        Materials
+        <span>{{ getTabItems('Material').length }}</span>
+      </button>
+    </div>
+
+    <div class="toolbar">
+      <input
+        type="text"
+        [placeholder]="'Search ' + getCurrentTabLabel().toLowerCase() + '...'"
+        [(ngModel)]="searchTerm"
+      />
+
+      <select [(ngModel)]="selectedStockState">
+        <option value="All">All stock levels</option>
+        <option value="In Stock">In stock</option>
+        <option value="Low Stock">Low stock</option>
+        <option value="Out of Stock">Out of stock</option>
+      </select>
+      <span class="table-count">{{ filteredItems.length }} Items</span>
+    </div>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>SKU</th>
+            <th>Category</th>
+            <th>Current price</th>
+            <th>Stock</th>
+            <th>Minimum level</th>
+            <th>Stock status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <ng-container *ngFor="let item of filteredItems">
+            <tr [class.focused-row]="isFocusedItem(item.id)">
+              <td>{{ item.id }}</td>
+              <td>
+                <div class="item-name-cell">
+                  <img
+                    class="item-thumb"
+                    [src]="getItemImageUrl(item)"
+                    [alt]="item.name"
+                    (error)="onItemImageError($event)"
+                  />
+                  <div>
+                    <strong>{{ item.name }}</strong>
+                    <span class="item-description" *ngIf="item.description">
+                      {{ item.description }}
+                    </span>
+                    <span class="item-description">Unit: {{ item.unit }}</span>
+                  </div>
+                </div>
+              </td>
+              <td>{{ item.sku }}</td>
+              <td>{{ item.category }}</td>
+              <td>
+                <strong>{{ formatMoney(item.price, item.priceCurrency) }}</strong>
+                <span class="item-description">{{ getCurrentPriceLabel(item) }}</span>
+              </td>
+              <td>
+                <div class="stock-location-stack">
+                  <span *ngFor="let balance of getStockDisplayLines(item)">
+                    {{ balance.locationName }}: {{ formatQuantity(balance.quantity, item.unit) }}
+                  </span>
+                </div>
+              </td>
+              <td>
+                <strong>{{ formatQuantity(item.minimumStockLevel, item.unit) }}</strong>
+                <span class="item-description">Alert level</span>
+              </td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class.in-stock]="item.stockStatus === 'In Stock'"
+                  [class.low-stock]="item.stockStatus === 'Low Stock'"
+                  [class.out-of-stock]="item.stockStatus === 'Out of Stock'"
+                >
+                  {{ item.stockStatus }}
+                </span>
+              </td>
+              <td class="actions-cell">
+                <button
+                  class="view-btn"
+                  *ngIf="item.itemType === 'Product'"
+                  type="button"
+                  (click)="toggleRequiredMaterials(item)"
+                >
+                  {{
+                    expandedRequirementsProductId === item.id
+                      ? 'Hide materials'
+                      : 'Required materials'
+                  }}
+                </button>
+
+                <button class="view-btn" type="button" (click)="toggleStockHistory(item)">
+                  {{ expandedStockItemId === item.id ? 'Hide history' : 'Stock history' }}
+                </button>
+
+                <button class="view-btn" type="button" (click)="togglePriceHistory(item)">
+                  {{ expandedPriceHistoryItemId === item.id ? 'Hide prices' : 'Price history' }}
+                </button>
+
+                <button
+                  class="view-btn"
+                  *ngIf="item.itemType === 'Material' && canAdjustStock"
+                  type="button"
+                  (click)="toggleMaterialSuppliers(item)"
+                >
+                  {{
+                    expandedMaterialSupplierItemId === item.id
+                      ? 'Hide suppliers'
+                      : 'Material suppliers'
+                  }}
+                </button>
+
+                <button
+                  class="edit-btn"
+                  *ngIf="canManageItems"
+                  type="button"
+                  (click)="startEdit(item)"
+                >
+                  Edit
+                </button>
+
+                <button
+                  class="delete-btn"
+                  *ngIf="canManageItems"
+                  type="button"
+                  (click)="deleteItem(item)"
+                  [disabled]="deletingItemId === item.id"
+                >
+                  {{ deletingItemId === item.id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedPriceHistoryItemId === item.id" class="stock-history-row">
+              <td colspan="9">
+                <div class="stock-history-panel">
+                  <div class="stock-history-header">
+                    <div>
+                      <h3>Price history</h3>
+                      <p>
+                        Current price for {{ item.name }}:
+                        {{ formatMoney(item.price, item.priceCurrency) }}.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="error-message" *ngIf="getPriceHistoryError(item.id)">
+                    {{ getPriceHistoryError(item.id) }}
+                  </div>
+
+                  <div class="loading-box" *ngIf="isLoadingPriceHistory(item.id)">
+                    Loading price history...
+                  </div>
+
+                  <table
+                    class="stock-history-table"
+                    *ngIf="!isLoadingPriceHistory(item.id) && getPriceHistory(item.id).length > 0"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Price type</th>
+                        <th>Price</th>
+                        <th>Changed on</th>
+                        <th>Changed by</th>
+                        <th>Reason</th>
+                        <th>Current</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let price of getPriceHistory(item.id)">
+                        <td>{{ price.priceType }}</td>
+                        <td>{{ formatMoney(price.price, price.currency) }}</td>
+                        <td>{{ price.effectiveFrom | date: 'medium' }}</td>
+                        <td>{{ price.createdByName || 'User #' + price.createdByUserId }}</td>
+                        <td>{{ price.reason || '-' }}</td>
+                        <td>
+                          <span class="status-badge in-stock" *ngIf="price.isCurrent">
+                            Current
+                          </span>
+                          <span *ngIf="!price.isCurrent">-</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div
+                    class="empty-state requirements-empty"
+                    *ngIf="!isLoadingPriceHistory(item.id) && getPriceHistory(item.id).length === 0"
+                  >
+                    No price changes have been recorded for this item yet.
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <tr *ngIf="expandedStockItemId === item.id" class="stock-history-row">
+              <td colspan="9">
+                <div class="stock-history-panel">
+                  <div class="stock-history-header">
+                    <div>
+                      <h3>Stock history</h3>
+                      <p>
+                        Recent changes for {{ item.name }}. Current stock:
+                        {{ formatQuantity(item.stock, item.unit) }} and status:
+                        {{ item.stockStatus }}.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="item-detail-grid">
+                    <div class="item-detail-card">
+                      <span>Current stock</span>
+                      <strong>{{ formatQuantity(item.stock, item.unit) }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Stock unit</span>
+                      <strong>{{ item.unit }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Minimum stock level</span>
+                      <strong>{{ formatQuantity(item.minimumStockLevel, item.unit) }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Current stock status</span>
+                      <strong>{{ item.stockStatus }}</strong>
+                    </div>
+                  </div>
+
+                  <div class="details-table-card" *ngIf="item.locationBalances?.length">
+                    <h4>Stock by location</h4>
+                    <p class="item-description">
+                      Total stock in all locations:
+                      <strong>{{ formatQuantity(getTotalLocationStock(item), item.unit) }}</strong>
+                    </p>
+                    <table class="stock-history-table">
+                      <thead>
+                        <tr>
+                          <th>Location</th>
+                          <th>Quantity</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let balance of item.locationBalances">
+                          <td>
+                            {{ balance.locationName }}{{ balance.isDefault ? ' (default)' : '' }}
+                          </td>
+                          <td>{{ formatQuantity(balance.quantity, item.unit) }}</td>
+                          <td>{{ balance.status }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <form
+                    class="adjustment-form"
+                    [formGroup]="adjustmentForm"
+                    (ngSubmit)="saveStockAdjustment(item)"
+                    *ngIf="canAdjustStock"
+                  >
+                    <div class="form-group">
+                      <label for="adjustmentDirection">Action</label>
+                      <select id="adjustmentDirection" formControlName="direction">
+                        <option value="increase">Increase stock</option>
+                        <option value="decrease">Decrease stock</option>
+                      </select>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="adjustmentLocation">Location</label>
+                      <select id="adjustmentLocation" formControlName="locationId">
+                        <option [ngValue]="null">Default location</option>
+                        <option *ngFor="let location of stockLocations" [ngValue]="location.id">
+                          {{ location.name }}{{ location.isDefault ? ' (default)' : '' }}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="adjustmentQuantity">Quantity</label>
+                      <input
+                        id="adjustmentQuantity"
+                        type="number"
+                        min="0.000001"
+                        [attr.step]="getQuantityStep(item.unit)"
+                        [attr.inputmode]="getQuantityInputMode(item.unit)"
+                        formControlName="quantity"
+                        [class.invalid-field]="
+                          adjustmentForm.get('quantity')?.invalid &&
+                          adjustmentForm.get('quantity')?.touched
+                        "
+                      />
+                      <div
+                        class="field-error"
+                        *ngIf="
+                          adjustmentForm.get('quantity')?.invalid &&
+                          adjustmentForm.get('quantity')?.touched
+                        "
+                      >
+                        Quantity must be greater than 0.
+                      </div>
+                      <p class="field-hint">Use {{ item.unit }} for this adjustment.</p>
+                    </div>
+
+                    <div class="form-group adjustment-reason">
+                      <label for="adjustmentReason">Reason</label>
+                      <input
+                        id="adjustmentReason"
+                        type="text"
+                        formControlName="reason"
+                        [class.invalid-field]="
+                          adjustmentForm.get('reason')?.invalid &&
+                          adjustmentForm.get('reason')?.touched
+                        "
+                      />
+                      <div
+                        class="field-error"
+                        *ngIf="
+                          adjustmentForm.get('reason')?.hasError('required') &&
+                          adjustmentForm.get('reason')?.touched
+                        "
+                      >
+                        Reason is required.
+                      </div>
+                    </div>
+
+                    <button class="save-btn" type="submit" [disabled]="isSavingAdjustment">
+                      {{ isSavingAdjustment ? 'Updating...' : 'Update stock' }}
+                    </button>
+                  </form>
+
+                  <div class="success-message" *ngIf="adjustmentSuccessMessage">
+                    {{ adjustmentSuccessMessage }}
+                  </div>
+
+                  <div class="error-message" *ngIf="getStockHistoryError(item.id)">
+                    {{ getStockHistoryError(item.id) }}
+                  </div>
+
+                  <div class="loading-box" *ngIf="isLoadingStockHistory(item.id)">
+                    Loading stock history...
+                  </div>
+
+                  <table
+                    class="stock-history-table"
+                    *ngIf="!isLoadingStockHistory(item.id) && getStockHistory(item.id).length > 0"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Action</th>
+                        <th>Change</th>
+                        <th>Location</th>
+                        <th>Before</th>
+                        <th>After</th>
+                        <th>Related</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let movement of getStockHistory(item.id)">
+                        <td>{{ movement.createdAt | date: 'medium' }}</td>
+                        <td>
+                          <strong>{{ movement.reason }}</strong>
+                          <span class="item-description" *ngIf="movement.message">
+                            {{ movement.message }}
+                          </span>
+                        </td>
+                        <td>
+                          <strong class="quantity-change" [class]="getQuantityClass(movement)">
+                            {{ formatQuantityChange(movement) }}
+                          </strong>
+                        </td>
+                        <td>{{ movement.locationName || '-' }}</td>
+                        <td>{{ formatQuantity(movement.stockBefore, movement.itemUnit) }}</td>
+                        <td>{{ formatQuantity(movement.stockAfter, movement.itemUnit) }}</td>
+                        <td>{{ getRelatedLabel(movement) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div
+                    class="empty-state requirements-empty"
+                    *ngIf="!isLoadingStockHistory(item.id) && getStockHistory(item.id).length === 0"
+                  >
+                    No stock changes have been recorded for this item yet.
+                  </div>
+
+                  <app-collaboration-panel
+                    entityType="item"
+                    [entityId]="item.id"
+                  ></app-collaboration-panel>
+                </div>
+              </td>
+            </tr>
+
+            <tr
+              *ngIf="expandedMaterialSupplierItemId === item.id && item.itemType === 'Material'"
+              class="requirements-row"
+            >
+              <td colspan="9">
+                <div class="requirements-panel">
+                  <div class="requirements-header">
+                    <div>
+                      <h3>Suppliers for this material</h3>
+                      <p>
+                        Add the suppliers that can provide {{ item.name }} and keep usual buying
+                        details close to the material.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="item-detail-grid">
+                    <div class="item-detail-card">
+                      <span>Current stock</span>
+                      <strong>{{ formatQuantity(item.stock, item.unit) }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Incoming stock</span>
+                      <strong>{{ formatQuantity(item.incomingStock ?? 0, item.unit) }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Expected total</span>
+                      <strong>{{
+                        formatQuantity(item.expectedStock ?? item.stock, item.unit)
+                      }}</strong>
+                    </div>
+                    <div class="item-detail-card">
+                      <span>Suggested quantity to buy</span>
+                      <strong>
+                        {{ formatQuantity(item.suggestedPurchaseQuantity ?? 0, item.unit) }}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div class="form-note">
+                    {{ getPurchaseHint(item) }}
+                  </div>
+
+                  <div class="form-note" *ngIf="getPreferredSupplierLink(item) as preferredLink">
+                    Preferred supplier: {{ preferredLink.supplierName }}
+                  </div>
+
+                  <div class="form-note" *ngIf="getMaterialSupplierLinks(item.id).length === 0">
+                    No supplier has been added for this material yet.
+                  </div>
+
+                  <form
+                    class="requirement-form"
+                    [formGroup]="supplierLinkForm"
+                    (ngSubmit)="saveSupplierLink(item)"
+                  >
+                    <div class="form-group">
+                      <label for="supplierId">Supplier</label>
+                      <select
+                        id="supplierId"
+                        formControlName="supplierId"
+                        [class.invalid-field]="
+                          supplierLinkForm.get('supplierId')?.invalid &&
+                          supplierLinkForm.get('supplierId')?.touched
+                        "
+                      >
+                        <option [ngValue]="null">Select supplier</option>
+                        <option
+                          *ngFor="let supplier of getAvailableSuppliersForMaterial(item.id)"
+                          [ngValue]="supplier.id"
+                        >
+                          {{ supplier.name }}
+                        </option>
+                      </select>
+                      <div
+                        class="field-error"
+                        *ngIf="
+                          supplierLinkForm.get('supplierId')?.hasError('required') &&
+                          supplierLinkForm.get('supplierId')?.touched
+                        "
+                      >
+                        Supplier is required.
+                      </div>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="supplierItemCode">Supplier item code</label>
+                      <input id="supplierItemCode" type="text" formControlName="supplierItemCode" />
+                    </div>
+
+                    <div class="form-group">
+                      <label for="supplierItemName">Supplier item name</label>
+                      <input id="supplierItemName" type="text" formControlName="supplierItemName" />
+                    </div>
+
+                    <div class="form-group">
+                      <label for="defaultUnitPrice">Usual price</label>
+                      <input
+                        id="defaultUnitPrice"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        formControlName="defaultUnitPrice"
+                      />
+                    </div>
+
+                    <div class="form-group">
+                      <label for="defaultUnitPriceCurrency">Currency</label>
+                      <select
+                        id="defaultUnitPriceCurrency"
+                        formControlName="defaultUnitPriceCurrency"
+                      >
+                        <option
+                          *ngFor="let currency of supportedCurrencies"
+                          [ngValue]="currency"
+                        >
+                          {{ currency }}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="minimumOrderQuantity">Minimum order quantity</label>
+                      <input
+                        id="minimumOrderQuantity"
+                        type="number"
+                        min="0.000001"
+                        [attr.step]="getQuantityStep(item.unit)"
+                        [attr.inputmode]="getQuantityInputMode(item.unit)"
+                        formControlName="minimumOrderQuantity"
+                      />
+                    </div>
+
+                    <div class="form-group">
+                      <label for="leadTimeDays">Lead time</label>
+                      <input
+                        id="leadTimeDays"
+                        type="number"
+                        min="0"
+                        step="1"
+                        formControlName="leadTimeDays"
+                      />
+                      <p class="field-hint">Days until this material usually arrives.</p>
+                    </div>
+
+                    <div class="form-group">
+                      <label class="checkbox-label">
+                        <input type="checkbox" formControlName="preferredSupplier" />
+                        Preferred supplier
+                      </label>
+                    </div>
+
+                    <div class="form-group form-group-full">
+                      <label for="supplierLinkNotes">Notes</label>
+                      <textarea id="supplierLinkNotes" rows="2" formControlName="notes"></textarea>
+                    </div>
+
+                    <div class="requirement-actions">
+                      <button class="save-btn" type="submit" [disabled]="isSavingSupplierLink">
+                        {{
+                          isSavingSupplierLink
+                            ? 'Saving...'
+                            : editingSupplierLinkId === null
+                              ? 'Add supplier'
+                              : 'Save supplier'
+                        }}
+                      </button>
+                      <button
+                        class="cancel-btn"
+                        type="button"
+                        *ngIf="editingSupplierLinkId !== null"
+                        (click)="cancelSupplierLinkEdit()"
+                        [disabled]="isSavingSupplierLink"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+
+                  <div class="error-message" *ngIf="getSupplierLinkError(item.id)">
+                    {{ getSupplierLinkError(item.id) }}
+                  </div>
+
+                  <table
+                    class="requirements-table"
+                    *ngIf="getMaterialSupplierLinks(item.id).length > 0"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Supplier</th>
+                        <th>Preferred supplier</th>
+                        <th>Usual price</th>
+                        <th>Minimum order quantity</th>
+                        <th>Lead time</th>
+                        <th>Supplier item</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let link of getMaterialSupplierLinks(item.id)">
+                        <td>{{ link.supplierName }}</td>
+                        <td>{{ link.preferredSupplier ? 'Preferred supplier' : '-' }}</td>
+                        <td>{{ formatMoney(link.defaultUnitPrice ?? 0, link.defaultUnitPriceCurrency) }}</td>
+                        <td>{{ formatOptionalQuantity(link.minimumOrderQuantity, item.unit) }}</td>
+                        <td>{{ formatOptionalNumber(link.leadTimeDays, ' day(s)') }}</td>
+                        <td>
+                          <strong>{{ link.supplierItemCode || '-' }}</strong>
+                          <span class="item-description" *ngIf="link.supplierItemName">
+                            {{ link.supplierItemName }}
+                          </span>
+                        </td>
+                        <td class="actions-cell">
+                          <button
+                            class="edit-btn"
+                            type="button"
+                            (click)="startEditSupplierLink(link)"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            class="delete-btn"
+                            type="button"
+                            (click)="deleteSupplierLink(item, link)"
+                            [disabled]="deletingSupplierLinkId === link.id"
+                          >
+                            {{ deletingSupplierLinkId === link.id ? 'Removing...' : 'Remove' }}
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+
+            <tr
+              *ngIf="expandedRequirementsProductId === item.id && item.itemType === 'Product'"
+              class="requirements-row"
+            >
+              <td colspan="9">
+                <div class="requirements-panel">
+                  <div class="requirements-header">
+                    <div>
+                      <h3>Required materials</h3>
+                      <p>Materials needed to make one {{ item.unit }} of {{ item.name }}.</p>
+                    </div>
+                  </div>
+
+                  <div class="form-note product-stock-note">
+                    When production for an order is completed, finished {{ item.name }} stock is
+                    added here.
+                  </div>
+
+                  <div class="form-note" *ngIf="materialItems.length === 0">
+                    Add Material items first, then they can be selected here.
+                  </div>
+
+                  <form
+                    class="requirement-form"
+                    [formGroup]="requirementForm"
+                    (ngSubmit)="saveRequirement(item)"
+                    *ngIf="canManageItems && materialItems.length > 0"
+                  >
+                    <div class="form-group">
+                      <label for="materialItemId">Material</label>
+                      <select
+                        id="materialItemId"
+                        formControlName="materialItemId"
+                        [class.invalid-field]="
+                          requirementForm.get('materialItemId')?.invalid &&
+                          requirementForm.get('materialItemId')?.touched
+                        "
+                      >
+                        <option [ngValue]="null">Select material</option>
+                        <option
+                          *ngFor="let material of getAvailableMaterialsForProduct(item.id)"
+                          [ngValue]="material.id"
+                        >
+                          {{ material.name }} - {{ material.sku }} (Stock:
+                          {{ formatQuantity(material.stock, material.unit) }})
+                        </option>
+                      </select>
+                      <div
+                        class="field-error"
+                        *ngIf="
+                          requirementForm.get('materialItemId')?.hasError('required') &&
+                          requirementForm.get('materialItemId')?.touched
+                        "
+                      >
+                        Material is required.
+                      </div>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="quantityPerUnit">{{ getRequirementQuantityLabel(item) }}</label>
+                      <input
+                        id="quantityPerUnit"
+                        type="number"
+                        min="0.000001"
+                        [attr.step]="
+                          getQuantityStep(getSelectedRequirementMaterial()?.unit ?? null)
+                        "
+                        [attr.inputmode]="
+                          getQuantityInputMode(getSelectedRequirementMaterial()?.unit ?? null)
+                        "
+                        formControlName="quantityPerUnit"
+                        [class.invalid-field]="
+                          requirementForm.get('quantityPerUnit')?.invalid &&
+                          requirementForm.get('quantityPerUnit')?.touched
+                        "
+                      />
+                      <div
+                        class="field-error"
+                        *ngIf="
+                          requirementForm.get('quantityPerUnit')?.invalid &&
+                          requirementForm.get('quantityPerUnit')?.touched
+                        "
+                      >
+                        Quantity must be greater than 0.
+                      </div>
+                      <p
+                        class="field-hint"
+                        *ngIf="getSelectedRequirementMaterial() as selectedMaterial"
+                      >
+                        This quantity uses {{ selectedMaterial.unit }}.
+                      </p>
+                    </div>
+
+                    <div class="requirement-actions">
+                      <button class="save-btn" type="submit" [disabled]="isSavingRequirement">
+                        {{
+                          isSavingRequirement
+                            ? 'Saving...'
+                            : editingRequirementId === null
+                              ? 'Add material'
+                              : 'Save material'
+                        }}
+                      </button>
+                      <button
+                        class="cancel-btn"
+                        type="button"
+                        *ngIf="editingRequirementId !== null"
+                        (click)="cancelRequirementEdit()"
+                        [disabled]="isSavingRequirement"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+
+                  <div class="error-message" *ngIf="getRequirementError(item.id)">
+                    {{ getRequirementError(item.id) }}
+                  </div>
+
+                  <div class="loading-box" *ngIf="isLoadingRequirements(item.id)">
+                    Loading required materials...
+                  </div>
+
+                  <table
+                    class="requirements-table"
+                    *ngIf="!isLoadingRequirements(item.id) && getRequirements(item.id).length > 0"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Material</th>
+                        <th>SKU</th>
+                        <th>Quantity needed</th>
+                        <th>Available stock</th>
+                        <th *ngIf="canManageItems">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let requirement of getRequirements(item.id)">
+                        <td>{{ requirement.materialName }}</td>
+                        <td>{{ requirement.materialSku }}</td>
+                        <td>
+                          {{
+                            formatQuantity(requirement.quantityPerUnit, requirement.materialUnit)
+                          }}
+                        </td>
+                        <td>
+                          {{ formatQuantity(requirement.availableStock, requirement.materialUnit) }}
+                        </td>
+                        <td class="actions-cell" *ngIf="canManageItems">
+                          <button
+                            class="edit-btn"
+                            type="button"
+                            (click)="startEditRequirement(requirement)"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            class="delete-btn"
+                            type="button"
+                            (click)="deleteRequirement(item.id, requirement)"
+                            [disabled]="deletingRequirementId === requirement.id"
+                          >
+                            {{
+                              deletingRequirementId === requirement.id ? 'Removing...' : 'Remove'
+                            }}
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div
+                    class="empty-state requirements-empty"
+                    *ngIf="!isLoadingRequirements(item.id) && getRequirements(item.id).length === 0"
+                  >
+                    No required materials have been added for this product yet.
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+
+          <tr *ngIf="filteredItems.length === 0">
+            <td colspan="9" class="empty-state">
+              No {{ getCurrentTabLabel().toLowerCase() }} match the current filters.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>
